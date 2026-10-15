@@ -1,3 +1,5 @@
-import { redirect } from "next/navigation";
+import BusinessDashboard from "@/components/business-dashboard";
 
-export default function BusinessPage() { redirect("/workplace"); }
+export default function BusinessPage() {
+  return <BusinessDashboard />;
+}

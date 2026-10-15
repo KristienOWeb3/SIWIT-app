@@ -340,6 +340,7 @@
 @media(max-width:850px){.profile-actions{grid-template-columns:minmax(0,1fr)}}
 
 .logbook-document{margin-top:28px;min-width:0}
+.logbook-view-bar{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin:4px 0}
 .logbook-school-mark{display:flex;justify-content:center;margin:10px auto 22px}
 .logbook-school-mark img{display:block;width:170px;height:190px;object-fit:contain}
 .logbook-school-mark span{display:block;width:170px;height:190px;background:url('/caritas-logbook-cover.jpg') -288px -176px / 661px 978px no-repeat;clip-path:polygon(2% 0,98% 0,98% 69%,91% 84%,77% 95%,50% 100%,23% 95%,9% 84%,2% 69%)}
@@ -390,7 +391,237 @@
   @page{size:A4;margin:14mm}
   body{background:#fff!important}.workspace-inner>.content-grid,.workspace-inner>.report-presentation{display:none!important}
   .logbook-document{margin:0!important}.logbook-document .no-print{display:none!important}
-  .logbook-page{width:auto;min-height:267mm;margin:0;padding:12mm 10mm;border:0;box-shadow:none;break-after:page;break-inside:avoid}
-  .logbook-week{break-inside:auto}.logbook-page:last-of-type{break-after:auto}
-  .logbook-page table{font-size:10pt}.logbook-progress td{height:27mm}
+  html,body{background:#fff!important}
+  .sidebar,.mobile-bottom-nav,.workspace-footer,.signature-backdrop,nextjs-portal{display:none!important}
+  .app-shell,.workspace,.workspace-inner{display:block!important;width:auto!important;min-height:0!important;height:auto!important;margin:0!important;padding:0!important;border:0!important;border-radius:0!important;overflow:visible!important}
+  .workspace-inner>:not(.logbook-document):not(.completed-report-export){display:none!important}
+  .completed-report-export{display:block!important}
+  .logbook-page{box-sizing:border-box;width:auto;min-height:260mm;margin:0;padding:10mm;border:0;box-shadow:none;break-after:page;break-inside:avoid;font-size:11pt;line-height:1.4}
+  .logbook-week{break-inside:auto}.logbook-page.logbook-page-final{break-after:auto}
+  .logbook-page h1{font-size:23pt;margin:18mm 0}.logbook-page h2{font-size:15pt;margin:0 0 8mm}.logbook-page h3{font-size:12pt;margin:7mm 0 3mm}.logbook-page p{font-size:11pt}
+  .logbook-school-mark{margin:2mm auto 6mm}.logbook-school-mark img{height:40mm}.logbook-school-mark span{height:190px}
+  .logbook-page table{font-size:9pt}.logbook-page th,.logbook-page td{padding:2mm}.logbook-progress td{height:23mm}
+  .logbook-progress th:first-child,.logbook-progress td:first-child{width:14mm}
+  .logbook-progress th:nth-child(2),.logbook-progress td:nth-child(2){width:27mm}
+  .logbook-images{min-height:80mm}.logbook-comment{min-height:90mm}
+  .logbook-assessment h2{font-size:13pt;margin-bottom:5mm}
+  .logbook-assessment .logbook-line{min-height:8mm;margin:1.5mm 0;font-size:10pt}
+  .logbook-assessment table{line-height:1.25;margin:4mm 0}
+  .logbook-assessment th:first-child{width:44%}
+  .logbook-assessment th:nth-child(2){width:7%}
+  .logbook-assessment th{padding:2mm 1mm;white-space:nowrap}
+}
+
+.completed-report-export{display:none}
+.weekly-remark-form{display:grid;gap:14px}
+.weekly-remark-form .inline-label{margin-top:0}
+.weekly-remark-form textarea{min-height:100px;width:100%;padding:12px;border:1px solid #aec5cb;border-radius:10px;background:#fffef8;resize:vertical}
+.weekly-signed-remark{display:grid;gap:8px;width:100%}
+.weekly-signature-preview,.weekly-signed-remark img{width:145px;height:43px;object-fit:contain;object-position:left center}
+@media(max-width:700px){
+  html,body,.app-shell{background:#fffef2}
+  .workspace{min-height:100dvh}
+  .app-shell.is-menu .workspace-footer{display:none}
+  .mobile-menu-page{padding-bottom:20px}
+}
+
+/* Auth & Multi-Membership Resolution Styles */
+.auth-otp-banner {
+  background: #eef7f2;
+  border: 1px solid #7cb99e;
+  border-radius: 12px;
+  padding: 14px 16px;
+  margin: 12px 0;
+  display: grid;
+  gap: 6px;
+}
+.auth-otp-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #1e5a42;
+}
+.auth-otp-code {
+  font-family: monospace;
+  font-size: 26px;
+  font-weight: 900;
+  letter-spacing: 0.15em;
+  color: #123d2b;
+}
+.auth-otp-sub {
+  font-size: 12px;
+  color: #3b6654;
+  line-height: 1.4;
+}
+.auth-paste-btn {
+  justify-self: start;
+  background: #2b7055;
+  color: #fff;
+  border: 0;
+  border-radius: 8px;
+  padding: 6px 12px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  margin-top: 4px;
+}
+
+.auth-demo-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 8px;
+  margin-top: 10px;
+}
+.auth-demo-pill {
+  text-align: left;
+  background: #f4f8f7;
+  border: 1px solid #b7cbd0;
+  border-radius: 10px;
+  padding: 8px 10px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  display: grid;
+  gap: 2px;
+}
+.auth-demo-pill:hover {
+  background: #e6f0ee;
+  border-color: #5d8e95;
+  transform: translateY(-1px);
+}
+.auth-demo-pill strong {
+  font-size: 12px;
+  color: #182f34;
+}
+.auth-demo-pill span {
+  font-size: 11px;
+  color: #4b666d;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.auth-demo-pill small {
+  font-size: 10px;
+  font-weight: 700;
+  color: #276987;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.membership-chooser {
+  display: grid;
+  gap: 12px;
+  margin: 16px 0;
+}
+.membership-card {
+  background: #fbfdfc;
+  border: 1.5px solid #a8c1c6;
+  border-radius: 14px;
+  padding: 16px;
+  display: grid;
+  gap: 8px;
+  transition: all 0.15s ease;
+}
+.membership-card:hover {
+  border-color: #3b7b89;
+  box-shadow: 0 4px 12px #263e4112;
+}
+.membership-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.membership-header h3 {
+  margin: 0;
+  font-size: 17px;
+  color: #162c32;
+}
+.membership-badge {
+  display: inline-flex;
+  padding: 3px 8px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 700;
+}
+.membership-badge.institution {
+  background: #d8e8f2;
+  color: #1c5274;
+}
+.membership-badge.business {
+  background: #f5e8d8;
+  color: #794a12;
+}
+.membership-role {
+  font-size: 14px;
+  font-weight: 800;
+  color: #243f47;
+}
+.membership-scope {
+  font-size: 12px;
+  color: #557077;
+}
+.membership-btn {
+  margin-top: 6px;
+  min-height: 42px;
+  background: #333934;
+  color: #fff;
+  border: 0;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.membership-btn:hover {
+  background: #1e2421;
+}
+
+.auth-info-card {
+  background: #f1f7f9;
+  border: 1px solid #a3c2cb;
+  border-radius: 12px;
+  padding: 14px;
+  margin: 12px 0;
+  display: grid;
+  gap: 8px;
+}
+.auth-info-card h3 {
+  margin: 0;
+  font-size: 14px;
+  color: #18333b;
+}
+.auth-info-card p {
+  margin: 0;
+  font-size: 12px;
+  color: #4b666d;
+  line-height: 1.5;
+}
+.auth-notice-banner {
+  background: #fef9e8;
+  border: 1px solid #d9be65;
+  border-radius: 12px;
+  padding: 12px 14px;
+  margin-bottom: 14px;
+  font-size: 12px;
+  color: #634b0d;
+  line-height: 1.5;
+}
+.form-block .consent-row { display: flex; flex-direction: row; align-items: flex-start; gap: 10px; font-weight: 400; }
+.form-block .consent-row input { width: 16px; min-width: 16px; height: 16px; margin-top: 2px; }
+.supervision-days { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; border: 1px solid #b5cbd0; border-radius: 12px; padding: 14px; margin: 0; }
+.supervision-days legend { padding: 0 4px; }
+@media print {
+  .logbook-page.has-multiple-reviews .logbook-images { min-height: 35mm; }
+  .logbook-page.has-multiple-reviews .logbook-weekly-review { break-inside: avoid; }
+  .logbook-page.has-multiple-reviews .logbook-weekly-review h3 { margin: 3mm 0; }
+  .logbook-page.has-multiple-reviews .logbook-fill { min-height: 12mm; margin: 2mm 0; }
+  .logbook-page.has-multiple-reviews .logbook-line { min-height: 7mm; margin: 1mm 0; }
 }

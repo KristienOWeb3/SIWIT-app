@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "siwes-dev",
+      "runtimeExecutable": "bash",
+      "runtimeArgs": ["-c", "cd siwes-platform && npm run dev"],
+      "port": 3000
+    }
+  ]
+}

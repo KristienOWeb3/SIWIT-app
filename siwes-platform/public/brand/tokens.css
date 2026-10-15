@@ -1,0 +1,27 @@
+/* SIWIT v1.0. Keep fonts/ beside this stylesheet, or update these URLs. */
+@font-face { font-family: Kedebideri; src: url('./fonts/Kedebideri-Regular.ttf') format('truetype'); font-weight: 400; font-display: swap; }
+@font-face { font-family: Kedebideri; src: url('./fonts/Kedebideri-SemiBold.ttf') format('truetype'); font-weight: 600; font-display: swap; }
+@font-face { font-family: Kedebideri; src: url('./fonts/Kedebideri-Bold.ttf') format('truetype'); font-weight: 700; font-display: swap; }
+:root {
+  --siwit-forest: #123D32;
+  --siwit-pine: #21614D;
+  --siwit-paper: #F7F6EF;
+  --siwit-lime: #D8EF89;
+  --siwit-ink: #182B24;
+  --siwit-muted: #596B62;
+  --siwit-background: var(--siwit-paper);
+  --siwit-text: var(--siwit-ink);
+  --siwit-action: var(--siwit-forest);
+  --siwit-on-action: var(--siwit-paper);
+  --siwit-font: Kedebideri, 'Segoe UI', sans-serif;
+  --siwit-space-1: 4px;
+  --siwit-space-2: 8px;
+  --siwit-space-3: 12px;
+  --siwit-space-4: 16px;
+  --siwit-space-6: 24px;
+  --siwit-space-8: 32px;
+  --siwit-space-12: 48px;
+  --siwit-space-16: 64px;
+  --siwit-radius-control: 8px;
+  --siwit-radius-card: 20px;
+}

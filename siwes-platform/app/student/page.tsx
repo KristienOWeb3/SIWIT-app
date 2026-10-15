@@ -30,5 +30,42 @@ export default function StudentPage() {
   if (checkingAccount) return <main className="auth-page" aria-label="Loading student account" />;
   if (!otherStudent) return <Dashboard role="student" />;
 
-  return <main className="auth-page"><div className="auth-top"><Link href="/" className="auth-wordmark">SIWIT app</Link><Link href="/sign-in">Change account</Link></div><div className="auth-body"><div className="auth-intro"><span className="eyebrow">STUDENT DASHBOARD</span><h1>Your student record is ready.</h1><p>{school} added your email to this year&apos;s IT list. The interactive training journey in this prototype belongs to the fictional sample student, Amara Okafor.</p><Link className="button dark" href="/sign-in">Open the sample journey</Link></div><section className="auth-card"><h2>Your school record</h2><div className="data-list"><div><span>Email</span><strong>{otherStudent.email}</strong></div><div><span>Registration number</span><strong>{otherStudent.matricNumber}</strong></div><div><span>Department</span><strong>{otherStudent.department}</strong></div></div><h2>School notices</h2><div className="record-list">{notices.map((item) => <article className="record" key={item.id}><div><strong>{item.title}</strong><p>{item.body}</p><small>{school}</small></div></article>)}{notices.length === 0 && <p>No notices yet.</p>}</div></section></div><footer className="auth-footer">This account preview uses browser-local demo data.</footer></main>;
+  return (
+    <main className="auth-page">
+      <div className="auth-top">
+        <Link href="/" className="auth-wordmark">SIWIT app</Link>
+        <Link href="/sign-in">Change account</Link>
+      </div>
+      <div className="auth-body">
+        <div className="auth-intro">
+          <span className="eyebrow">STUDENT DASHBOARD</span>
+          <h1>Your student record is ready.</h1>
+          <p>{school} added your email to this year&apos;s IT list. The interactive training journey in this prototype belongs to the fictional sample student, Amara Okafor.</p>
+          <Link className="button dark" href="/sign-in">Open the sample journey</Link>
+        </div>
+        <section className="auth-card">
+          <h2>Your school record</h2>
+          <div className="data-list">
+            <div><span>Email</span><strong>{otherStudent.email}</strong></div>
+            <div><span>Registration number</span><strong>{otherStudent.matricNumber}</strong></div>
+            <div><span>Department</span><strong>{otherStudent.department}</strong></div>
+          </div>
+          <h2>School notices</h2>
+          <div className="record-list">
+            {notices.map((item) => (
+              <article className="record" key={item.id}>
+                <div>
+                  <strong>{item.title}</strong>
+                  <p>{item.body}</p>
+                  <small>{school}</small>
+                </div>
+              </article>
+            ))}
+            {notices.length === 0 && <p>No notices yet.</p>}
+          </div>
+        </section>
+      </div>
+      <footer className="auth-footer">This account preview uses browser-local demo data.</footer>
+    </main>
+  );
 }

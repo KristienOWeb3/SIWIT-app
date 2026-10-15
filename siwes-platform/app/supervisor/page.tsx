@@ -1,2 +1,5 @@
-import { redirect } from "next/navigation";
-export default function SupervisorPage() { redirect("/workplace"); }
+import Dashboard from "../dashboard";
+
+export default function SupervisorPage() {
+  return <Dashboard role="supervisor" />;
+}

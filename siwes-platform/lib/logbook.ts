@@ -6,6 +6,7 @@ export type WorkedWeek = {
   days: { date: string; label: string; entry?: DemoEntry; checkIn?: DemoCheckIn }[];
   confirmedDays: number;
   review?: DemoWeeklyReview;
+  reviews: DemoWeeklyReview[];
 };
 
 function addDays(date: string, count: number) {
@@ -33,6 +34,23 @@ export function workedWeeks(entries: DemoEntry[], checkIns: DemoCheckIn[], revie
       const date = addDays(start, index);
       return { date, label, entry: entries.find((item) => item.date === date && item.status !== "draft"), checkIn: checkIns.find((item) => item.date === date) };
     });
-    return { start, saturday: addDays(start, 5), days, confirmedDays: days.filter((day) => day.checkIn?.status === "confirmed").length, review: reviews.find((item) => item.weekStart === start) };
+    const weekReviews = reviews.filter((item) => item.weekStart === start);
+    return { start, saturday: addDays(start, 5), days, confirmedDays: days.filter((day) => day.checkIn?.status === "confirmed").length, review: weekReviews[0], reviews: weekReviews };
   });
+}
+
+const WEEKDAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+
+/** Scheduled training days in this week, derived from the placement's agreed day names and training period.
+ *  Lets the attendance register compute "days present / scheduled days" from known data instead of a hand-typed denominator. */
+export function scheduledDayCount(week: WorkedWeek, scheduledDayNames: string[] | undefined, periodStart?: string, periodEnd?: string): number {
+  if (!scheduledDayNames?.length) return 0;
+  const names = new Set(scheduledDayNames);
+  return week.days.filter((day) => {
+    if (periodStart && day.date < periodStart) return false;
+    if (periodEnd && day.date > periodEnd) return false;
+    const parsed = new Date(`${day.date}T00:00:00Z`);
+    if (Number.isNaN(parsed.getTime())) return false;
+    return names.has(WEEKDAY_NAMES[(parsed.getUTCDay() + 6) % 7]);
+  }).length;
 }

@@ -2,6 +2,8 @@
 
 These three decorative assets were generated with the built-in image-generation tool on 28 September 2026, when the working project name was SIWAPP. Their filenames and original prompts retain that historical name; the current product name is SIWIT app. They are fictional illustrations for the website, never student-submitted work photos or images for either report PDF or the future downloadable PowerPoint. The landing image is used on the public home page; decorative images must stay separate from student uploads.
 
+Current role context: [the account and access contract](siwit-account-access-contract.md) separates business staff with district/location/branch permissions from named supervisors. Local staff can receive supervisor-role management rights; that alone does not grant signing authority. Decorative people/locations below do not establish any real role, branch identity or verification. Original generation prompts remain unchanged as asset history.
+
 ## Landing hero
 
 File: `siwes-platform/public/images/siwapp-landing-hero.png`

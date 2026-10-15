@@ -1,6 +1,8 @@
 # SIWIT app — product, operations and business brief
 
-Prepared 29 September 2026. This brief describes the intended production product. The current repository is a browser-local presentation prototype: its people, institutions, workplaces, OTPs, billing and records are fictional. SIWIT is not an official ITF system and must not imply endorsement by ITF or Caritas University.
+Prepared 29 September 2026; account-flow implementation status updated 1 October 2026. This brief describes the intended production product. The current repository is a browser-local presentation prototype: its people, institutions, workplaces, OTPs, billing and records are fictional. SIWIT is not an official ITF system and must not imply endorsement by ITF or Caritas University. [The account and access contract](siwit-account-access-contract.md) governs verification, business-staff district/location/branch delegation, scoped role removal and protected ownership. The shareable PDF is refreshed from this source.
+
+Latest pilot baseline: [small-business onboarding and Add supervisee](siwit-small-business-supervision-flow.md). Start through school/student introductions, ask organisation size and training type, let the director own and supervise in one named account, then connect students through their one-time consent codes. This journey is now implemented with fictional browser-local records. Student Requests and the previous four-stage checklist are removed from the active demo; enterprise hierarchy is optional advanced administration. Live OTP, independent business/site/representative verification, a shared registry/database, private record access and transactional acceptance with durable notifications remain to be built.
 
 ## 1. Executive summary
 
@@ -23,7 +25,7 @@ The recommended production stack is Next.js on Vercel, Supabase for PostgreSQL/A
 
 - Verifies that students and staff were invited by an authorised institution or enterprise.
 - Helps students find and record a course-related desired workplace.
-- Lets workplaces accept or decline a training request and assign a named supervisor.
+- Lets an authorised workplace supervisor accept a student-issued code and add that consenting student as a supervisee, recording employer acceptance and their named assignment together.
 - Combines each day's work note and attendance claim into one daily logbook record.
 - Supports supervisor review, weekly approval and institution oversight.
 - Stores work photos, with at least one photo required for each worked week before completion.
@@ -43,54 +45,64 @@ The recommended production stack is Next.js on Vercel, Supabase for PostgreSQL/A
 
 ### Platform administrator
 
-The SIWIT operator verifies institutions and enterprises, creates their first owner account, manages plans, handles support and can suspend a tenant for fraud or security reasons. Platform support must not casually browse student records; privileged access should be time-limited, logged and justified.
+The SIWIT operator approves, returns for information, rejects, suspends and restores both institutions and businesses, recording evidence, reasons, actor and timestamps. Approval establishes organisation identity and the named first owner's authority. An applicant can complete onboarding while pending, but cannot activate invited users, load real rosters, accept placements or sign. Owners cannot self-verify. Platform support must not casually browse student records; privileged access must be scoped, logged and justified.
 
 ### Institution owner and staff
 
-After a school accepts a proposal, the platform administrator verifies the school's authority, adds its name and logo, and sends a short-lived one-use magic link to the official institution mailbox. That creates the institution owner account.
+Only Institution and Business offer public registration. Institution approval checks who is authorised to operate the school's account once; it does not repeat school accreditation. A formal school participation/appointment record can satisfy that check without a duplicate review. School-domain mailbox access alone cannot prove authority. Each owner is a named person who signs in with their verified email and OTP; the official school mailbox remains an onboarding/contact channel.
 
-The owner can invite staff and upload a student roster containing email, registration or matriculation number, course or department, session and any permitted profile data. Invited staff do not sign up again; they enter their personal invited email, receive an OTP and return to the institution dashboard. The owner can revoke staff access.
+The owner invites/removes staff and assigns operational roles. Staff with Roster Manager permission add eligible students with email, registration/matriculation number, department/course and session. Staff use their own invited personal or individual work email and OTP; they do not sign up again. Reviewer, Visiting Officer, Announcement Publisher, Template Editor and Billing Manager permissions are explicit, not rights granted to every staff member.
 
-A one-year remembered browser session is convenient but risky for owner accounts. If retained, it should use rotating, revocable refresh tokens, trusted-device records and fresh authentication before sensitive actions. Institution owners should also have MFA.
+An institution owner can appoint a Staff Access Manager who invites/removes ordinary staff and grants approved operational roles within delegated departments/sessions. That manager cannot change owners, protected managers, their own permissions or a wider scope. Access management alone does not grant student-work access. Institution Access Manager appointments/removal remain owner-only. Ownership transfer requires verified recipient acceptance and fresh owner authentication; ordinary removal cannot remove the last owner.
 
-### Enterprise owner, branches and workplace supervisors
+### Business owner, district/location staff and workplace supervisors
 
-The enterprise is bootstrapped through its official business mailbox in the same way. Its owner can create branches, assign managers and invite supervisors using their personal work email addresses. This solves the large-company problem: a UBA branch supervisor does not need access to a central UBA mailbox every time they sign in.
+For the small-business pilot, ask declared Small/Medium/Large size, organisation internship / skills-training centre / both, actual site and whether the director supervises personally. Platform admin checks business identity, website, controlled business email, physical training site and representative authority once. A map pin or website alone is insufficient. A named director may explicitly accept owner, supervisor and site-scoped accept-and-supervise grants together, without self-invitation or extra staff. Otherwise invite one named supervisor using a personal or individual work email. Being business staff alone does not make someone a supervisor.
 
-The main enterprise owner can revoke accounts and delegate branch administration. A named supervisor may manage several students. Routine return sign-in uses the supervisor's own invited email and OTP.
+The following enterprise model is retained for later expansion, outside mandatory pilot setup. One business can use optional district/location units above its physical branches: Business → Lagos District → Ikeja Location → Branch A. Small businesses use one actual site directly. Owners delegate District, Location and Branch Access Managers so local staff handle supervisor appointments/role removal, staff access and authorised intake/assignment work. Supervisor-role grant and removal are explicit permissions, separate from intake, student assignment and signing. Routine authorised local actions need no fresh owner or platform approval.
+
+An explicitly authorised District Access Manager can appoint/remove permitted subordinate Location/Branch Access Managers within its district; an authorised Location Access Manager can delegate permitted Branch Access Managers. Passing delegation rights onward requires the owner's policy to allow the lower level. No manager can change themselves, their owner, peer/senior managers, another business or wider scope. Institution manager appointments keep their separate owner-only rule.
+
+Use stable unit IDs, explicit descendant scope and a current acyclic same-business tree. Unit moves require structure permission at the common ancestor, an access-impact preview and audit. Inherited access changes immediately after moves; explicit branch grants and historical placements keep their IDs. Geography/map proximity cannot grant permission. Each capability stays paired with its own scope. New physical training branches still require approval before trusted placement/signing.
+
+In the later enterprise path, intake permission accepts requests and assignment permission appoints existing authorised supervisors; grant them separately. In the pilot, explicit accept-and-supervise permission allows a supervisor to accept a code addressed to themselves at their authorised site and establish only their own assignment. A supervisor can have students from several schools but sees only assigned student/site/period records. Ownership or team-management rights alone cannot sign or redeem. Student consent does not grant supervisor authority or permit self-review through another role.
+
+Separate Remove supervisor role, Remove from unit and Remove from organisation. Removing a supervisor role closes affected signing assignments but retains authorised staff/intake/manager duties. Unit removal preserves other permitted grants; organisation removal preserves other organisations' memberships. Block future access from existing sessions and explicitly hand over unfinished work. Supervisor replacement requires a dated accepted assignment; unseen earlier work is not automatically certified. Accepted subordinate appointments are organisational grants reviewed separately when their inviter leaves; pending invitations outside remaining authority are invalidated. Follow [the full permission matrix and removal checks](siwit-account-access-contract.md).
+
+Local staff get their scoped team, supervisor-role status, request/assignment and handover queues with local reminders. The owner gets authorised aggregate operations and escalation visibility, rather than having to process every local decision. Management access alone does not expose student logbooks or permit signatures.
 
 ### Student
 
-The school first adds the student's email to its authorised roster. A rostered student enters that email, receives an OTP, and completes any missing fields such as matriculation number, course and optional passport photograph. An unrecognised email cannot obtain student access and is directed to contact the school or begin an appropriate non-student registration flow.
+Authorised roster staff first add the student's email to the school's roster. A rostered student verifies that email with OTP, claims only that record and completes missing fields such as matriculation number, course and optional passport photograph. An unrecognised email cannot obtain student, staff or supervisor access and is directed to contact the school/employer or register an Institution/Business.
 
-For every returning user, one email-first sign-in screen resolves the account and sends an OTP. After successful verification, the app routes the person to Student, Workplace or Institution based on their account membership. People with more than one legitimate role should explicitly choose the active role after authentication.
+For every returning user, one email-first sign-in screen sends an OTP, then resolves active memberships after authentication. The app opens the permitted Student, owner, staff or supervisor experience; people with several memberships choose the organisation and role. Permissions cannot combine across organisations. Platform admin is provisioned privately.
 
 ## 4. End-to-end operating flow
 
 ### A. Institution setup
 
-1. SIWIT verifies the institution and the authority of its official contact.
-2. SIWIT sends a one-use magic link to the official school mailbox.
-3. The institution owner configures branding, departments, staff and the current SIWES session.
-4. The institution uploads or enters the eligible student roster.
-5. The institution chooses SIWIT's standard logbook template or provides its own approved format.
-6. Staff send notices such as resumption dates. Students see the institution as sender; the institution audit view records which staff member published each notice.
+1. Platform admin records the one-time institution/owner-authority approval, reusing existing formal school participation evidence where available.
+2. The named owner authenticates their verified email with OTP.
+3. The owner configures branding, departments and session, invites staff, assigns roles and optionally delegates Staff Access Managers.
+4. Roster Managers upload or enter eligible students within their scope; owners/Access Managers can remove ordinary staff under the protected-role rules.
+5. A Template Editor can prepare the school's format and preview; the owner publishes the approved template or chooses SIWIT's standard.
+6. Announcement Publishers send scoped notices. Students see the institution as sender; the audit view records the sending staff member.
 
 ### B. Student registration and workplace selection
 
 1. The student signs in with a rostered email and OTP.
 2. The app loads school-provided details and asks for missing information.
-3. The student searches a curated workplace directory or records a desired workplace related to their course.
-4. The student visits or contacts the workplace and requests an available training slot.
-5. The workplace accepts or declines. A decline returns the student to workplace search without creating a placement record.
-6. After acceptance, the student selects the actual branch/location and a named supervisor confirms the training relationship.
-7. If the student later changes workplace, the old association and records remain dated and read-only. Any school-specific permission rule is applied as policy, not as a placement approval step.
+3. The student selects a course-related verified site and named authorised supervisor, or shares a workplace-onboarding link with a missing business. A map marker never guarantees a slot or school eligibility. Relevant organisation internships and skills-training centres can enter the registry.
+4. The student reviews the named supervisor, business/site, period and schedule and explicitly generates a single-use supervision code. It is bound to those terms, expires and can be revoked; a permanent Student ID cannot authorise linking.
+5. The intended supervisor signs in, opens Add supervisee, enters the code and chooses Accept and add supervisee after checking capacity and the minimal student/period preview. Current site-scoped accept-and-supervise authority is required. Decline grants no ongoing access; changed terms require fresh student consent/code.
+6. One transaction records acceptance, the dated assignment, code consumption and a notification event. The student sees the confirmed business/site/supervisor and known logbook details are prefilled with provenance. Future starts are Scheduled and notifications use the agreed date; linking invents no attendance or signatures. There is no mandatory Student Requests queue or separate unchanged-terms confirmation.
+7. A centre change follows the school's applicable written permission rule and uses a fresh code for the new verified site/supervisor. Generating it alone does not end the existing placement. Acceptance commits non-overlapping dates, preserving old work, signatures and reviewer scopes without disclosing unrelated old-centre evidence.
 
 ### C. Daily work and attendance
 
 1. The student opens one daily logbook form.
-2. The student enters the claimed arrival time and describes the work in their own words.
-3. Skills or tools used are optional. The combined information can produce a clearer sentence such as, “I arrived at my workplace at 8:00 a.m. and worked with WordPress.”
+2. The student claims attendance for the work date and describes the work in their own words. No exact arrival time is required.
+3. Skills or tools used are optional. Preserve the student's own description, such as, “I updated the workplace website using WordPress.” Do not insert an arrival time into it.
 4. The student may attach work photos. A photo is optional on an individual day, but at least one is required for each worked week before completion.
 5. The app rejects the same file across different weeks by stored file hash, and also gives a clear filename-based warning. A renamed duplicate is still caught by its hash.
 6. The named supervisor confirms or disputes attendance and reviews the entry. When quoting the student's entry, the review preserves the student's wording rather than rewriting it as the supervisor's statement.
@@ -99,7 +111,7 @@ For every returning user, one email-first sign-in screen resolves the account an
 
 1. The supervisor reviews the week's entries and work photos.
 2. The supervisor approves the week or returns it with a reason.
-3. A concern report requires the selected student and displays that student's institution, which matters when one workplace hosts students from several Nigerian schools.
+3. Concerns can be handled through the agreed support/oversight process. A dedicated Incidents page remains deferred; any future report must identify the actual student/institution within scope.
 4. The institution sees progress, missing weeks, returned work and concerns. It does not become an approver of the workplace relationship.
 
 ### E. Completion, logbook, report and presentation
@@ -128,45 +140,60 @@ Each institution can use a different logbook format. Templates must be versioned
 
 On mobile, the four most frequent destinations belong in the floating bottom navigation. The student's photograph opens Profile from the top left and the notification icon opens School Notices from the top right.
 
-### Workplace dashboard
+### Workplace supervisor dashboard
 
+- Add supervisee as the first clear home action, with a Supervision code input and minimal valid-code preview.
 - Students assigned to the signed-in supervisor.
-- Pending requests to accept or decline.
 - Daily attendance and entry review.
-- Weekly review.
-- Logbook questions.
-- Concerns, with student and institution context.
-- Branch/team administration when the signed-in user has that permission.
+- Weekly review with the supervisor's own remark, name, captured signature and actual sign-off date.
+- Student assessment.
+- Profile/help; no Student Requests or Incidents page during the pilot.
+- Business-staff duties only through separate explicitly granted roles and district/location/branch scope; supervisor status alone grants no team administration.
 
 The workplace is already the training centre, so it should not have a redundant Training Centre menu. There is no print action for supervisors.
 
-### Institution dashboard
+### Business management dashboard: owner and staff views
 
-- Student roster and student information entry.
-- Staff invitations, roles and revocation.
-- Progress and completion monitoring.
-- Notices and staff-level audit history.
-- Logbook template management.
-- Institution report access.
-- Subscription, invoices and OPay payment state.
+- Pilot owner verification/status, declared size/training type, company website/profile and approved actual site. A director who supervises has an obvious route to Add supervisee through the same named account.
+- Map publication and dated intake capacity as separate states.
+- Optional staff/supervisor invitations and removal with explicit site-scoped permissions; no compulsory hierarchy or Student Requests queue.
+- Later enterprise views show actual local role/scope, subordinate delegation, request/assignment/handover queues and access impacts under the existing account contract.
+- Owner aggregate operations/escalations, protected ownership transfer and audit history; reviewing student work needs separate authority.
+
+### Institution owner dashboard
+
+- No Student Requests, standalone Logbooks or Final Reports destination. Student progress changes from In progress to Download report only after IT completion; show scoped placement status without a workplace-approval task.
+- One-time owner-authority verification and institution profile.
+- Departments/sessions, staff invitations/removal, role/scope editing and protected Staff Access Managers.
+- Institution progress oversight, approved template publishing and ownership transfer.
+- Billing/renewal, controlled account recovery and access audit.
+
+### Institution staff dashboard
+
+- Student roster and student information entry for Roster Managers.
+- Ordinary staff invitations/removal only for delegated Staff Access Managers.
+- Scoped progress, concerns and final report review for Reviewers.
+- Assigned institutional visits for Visiting Officers and notices for Announcement Publishers.
+- Template drafting for Template Editors; approved publication remains with the owner.
+- Subscription/invoices/payment status for Billing Managers; these rights alone expose no student work.
 
 The institution header shows the school name and “Institution”; a signed-in operator is identified beneath it as “Staff” or the assigned institutional role.
 
 ### Platform administration
 
-- Institution and enterprise verification.
-- One-use onboarding link issuance.
+- Institution and business evidence review, approval/return/rejection, suspension and restoration.
+- Controlled named-owner onboarding/recovery with verified-email activation.
 - Tenant, plan and payment management.
 - Security, abuse and audit review.
 - Support tools with controlled impersonation or support access.
-- Template publishing and version history.
+- Template transcription/validation support and version history; school publication remains with its owner.
 - Operational metrics without exposing unnecessary student content.
 
 ## 6. Revenue model
 
 ### Primary revenue
 
-The institution buys a 365-day SIWIT subscription through OPay. Core student and supervisor workflows are covered by that institution plan. Non-payment suspends institution staff access to student data and reports after a reasonable grace period, while students and already assigned supervisors retain enough access to continue and preserve training work.
+The institution buys a 365-day SIWIT subscription through OPay. Core student and supervisor workflows are covered by that institution plan. Expiry blocks student-data/review/export access for institution owners and all staff roles, while students and assigned supervisors continue their authorised core work. Authorised billing, controlled recovery and access revocation remain available; new invitations and expanded roles wait for renewal. Preserve work throughout the lapse. Any future grace period requires an explicit commercial decision.
 
 The best commercial structure is:
 
@@ -179,7 +206,7 @@ This is better than charging every student individually because the school contr
 - First-year onboarding and data-import fee.
 - Custom logbook template setup when a school's format needs mapping and testing.
 - Optional AI allowance for daily writing help, final summaries and presentation generation.
-- Premium enterprise administration for multi-branch businesses.
+- Premium enterprise administration for district/location/branch units, local business-staff roles, delegated access managers and scoped operational reporting.
 - Priority support, data migration or custom reporting.
 - Future API/integration work for large institutions or official bodies.
 
@@ -215,7 +242,7 @@ Target at least 70% gross margin after direct support stabilises. Infrastructure
 | Edge security | Cloudflare | DNS, TLS, CDN, DDoS protection, WAF, bot and rate controls |
 | Database and identity | Supabase | PostgreSQL, Auth, row-level security and audit data |
 | File storage | Supabase private Storage | Logos, profile photos, work photos, templates and generated files |
-| Transactional email | Resend | OTPs, magic links, invitations and notices |
+| Transactional email | Resend | OTPs, email-bound invitation claims and notices |
 | Institution payments | OPay | Transfer/checkout, webhook confirmation and reconciliation |
 | Workplace discovery | Curated directory plus Google Maps/Places | Course-related search and branch selection |
 | AI | Gemini API, paid tier | Structured writing help, summaries and presentation outlines |
@@ -334,9 +361,10 @@ Cloudflare protects the edge, but it does not replace application authorisation.
 - Private storage buckets and short-lived signed URLs.
 - Server-side checks for every sensitive action; no trust in a role stored only in the browser.
 - Short-lived, hashed, single-use OTPs with attempt limits and resend cooldowns.
-- One-use magic links with expiry and an audit record.
+- Email-bound, single-use invitation claims with expiry, current-delegation checks and an audit record.
 - MFA and fresh authentication for owners, billing changes, exports and revocation.
-- Role and branch scoping for enterprise staff.
+- Explicit capability/scope pairs, institution department/session scoping, approved business-site scope, protected owners and accepted student/period reviewer assignments. Business district/location/branch trees, peer/senior protections and subordinate-manager delegation apply when later enterprise mode is introduced.
+- Bound one-use supervision-code consent, expiry/revocation, atomic acceptance/assignment/code consumption/notification persistence, retry deduplication, transfer conflicts and source-backed profile snapshots.
 - Rotating sessions, device records and immediate revocation.
 - Rate limits on sign-in, OTP, uploads, search and AI endpoints.
 - File type, size and content validation; malware scanning before files become available.
@@ -371,10 +399,11 @@ Never activate a plan because the browser returned to a “success” URL. Only 
 
 The production database should contain at least:
 
-- organisations, institution profiles, enterprise profiles and branches;
-- users, memberships, roles, invitations, devices and sessions;
+- organisations, institution profiles, enterprise profiles, same-business district/location units, parent relationships and physical branches;
+- users, multiple organisation memberships, scoped capability grants, allowed subordinate-manager role/capability subsets, delegation provenance, invitations, role/unit/membership revocations, ownership transfers, devices and sessions;
+- organisation verification applications, evidence references, decisions, suspension/restoration and publication state;
 - student rosters and student profiles;
-- workplace requests, decisions, training relationships and change history;
+- declared organisation size/training type, approved sites, consent versions, supervision-code digests/expiry/status, dated training relationships/assignments, profile snapshots, notification outbox and change history; enterprise workplace requests/decisions are later scope;
 - daily entries, attendance claims, supervisor reviews and weekly decisions;
 - work-photo assets, hashes, week assignments and review flags;
 - concerns, notices and recipient/read state;
@@ -390,15 +419,15 @@ Every tenant-owned record needs an organisation identifier. Records that cross t
 
 ### Phase 0 — presentation prototype
 
-Current state. Demonstrate the flow and collect stakeholder feedback. Keep all data fictional and label OTP and payment actions as simulations.
+Current state. The demonstration includes small/medium/large and training-model onboarding, one-account director supervision or named site-scoped supervisor invitations, student consent codes, Add supervisee acceptance/decline and source-backed Caritas logbook prefill. Supervisor reviews retain the named assignment, weekly remark, signature and actual signing date. The earlier request/branch-selection/confirmation journey is removed. Collect stakeholder feedback using fictional data; label verification, OTP, payment and browser persistence as simulations. Production identity, independent evidence checks, private durable records, server transactions and reliable email/notification delivery are not supplied by this phase.
 
 ### Phase 1 — controlled institution pilot
 
 - One verified institution and a limited student cohort.
 - Supabase production project, real email OTP, private storage and audit logging.
-- Owner onboarding, staff/student invitations and revocation.
+- One-time owner-authority approval, role-aware institution/business staff invitations, local supervisor-role removal, rostered student claims and protected ownership transfer.
 - One institution template.
-- Curated workplaces, acceptance and supervisor assignment.
+- School/student-referred verified small businesses and skills-training centres, one-person director/supervisor onboarding, one-time codes and atomic Add supervisee acceptance/assignment/notifications with factual logbook prefill.
 - Daily entries, weekly photos and supervisor review.
 - OPay test environment, then live payment after merchant approval.
 - Export/backup and support runbook.
@@ -413,7 +442,7 @@ Current state. Demonstrate the flow and collect stakeholder feedback. Keep all d
 
 ### Phase 3 — scale
 
-- Multi-branch enterprise administration.
+- District/location/branch business-staff administration with subordinate-manager delegation, scoped queues, aggregate owner reporting and audited unit moves.
 - Institution APIs or SIS imports.
 - Better workplace directory and capacity signals.
 - Advanced reporting and consent-aware image selection.
@@ -422,7 +451,9 @@ Current state. Demonstrate the flow and collect stakeholder feedback. Keep all d
 ## 14. Metrics that show whether SIWIT works
 
 - Percentage of invited students who activate successfully.
-- Median time from workplace request to acceptance.
+- Business introductions converted to verified accounts, and onboarding/support time per business.
+- Percentage of one-person centres completing onboarding without extra staff setup.
+- Median time from student code generation to authenticated supervisor acceptance, with expired/declined links measured separately.
 - Weekly entry completion rate.
 - Percentage of attendance claims reviewed by supervisors.
 - Missing-photo and returned-week rate.
@@ -452,3 +483,8 @@ Current state. Demonstrate the flow and collect stakeholder feedback. Keep all d
 Present SIWIT as a controlled digital workflow for schools, students and workplaces, with institution-specific printable records. Lead with fewer missing logbooks, clearer supervision, school visibility and easier end-of-training reporting. Avoid selling the AI as the product; AI is a paid assistance layer, while the defensible product is verified identity, workflow, records, template compatibility and institutional trust.
 
 For the first pilot, quote a fixed institution package with a student cap and defined onboarding rather than public self-service pricing. Measure actual support hours, email volume, storage, AI usage and document work for one full cycle. Use those numbers to set the permanent plan instead of pricing from cloud hosting alone.
+
+
+## 30 September account and employer acceptance revision
+
+The latest small-business pilot works without a SIWES API: school-led business introductions, declared size/training-type onboarding, one-time platform verification, a director who can supervise in one named account, and student-issued codes redeemed through Add supervisee. Routine school workplace verification, Student Requests and mandatory enterprise hierarchies are absent. Use [the supervision specification](siwit-small-business-supervision-flow.md) for linking/prefill/transfer requirements, [the supervisor pilot plan](siwit-supervisor-pilot-plan.md) for school adoption/sign-offs and [the account contract](siwit-account-access-contract.md) for identity and permissions. Larger delegation/request models remain future expansion. Official integration is optional and requires an actual agreement.
