@@ -5,17 +5,17 @@
 .management-shell .management-actions { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 20px; }
 .management-shell .management-actions > details { flex: 1; min-width: 0; }
 .management-shell .management-menu-actions { margin-top: 24px; }
-.management-shell details > summary { cursor: pointer; font-size: 13px; font-weight: 700; color: #284b54; padding: 12px 16px; border: 1px solid #acc1c5; border-radius: 14px; background: #e2edf0; }
+.management-shell details > summary { cursor: pointer; font-size: 13px; font-weight: 700; color: #0a0a0a; padding: 12px 16px; border: 1px solid #e5e5e5; border-radius: 14px; background: #f5f5f5; }
 .management-shell details[open] > summary { margin-bottom: 12px; }
-.management-shell .business-personas { display: flex; flex-wrap: wrap; gap: 8px; padding: 16px; border-radius: 18px; background: #eff4f0; border: 1px solid #acc1c5; }
-.management-shell .business-personas button { min-height: 44px; border: 1px solid #acc1c5; border-radius: 22px; padding: 9px 14px; background: #e2edf0; color: #19363d; font-size: 12px; font-weight: 700; }
-.management-shell .business-personas button[aria-pressed=true] { background: #333934; color: #fff; border-color: #333934; }
-.management-shell .business-context { background: #d8e6eb; border: 1px solid #acc1c5; border-radius: 28px; padding: 30px; margin-bottom: 20px; }
+.management-shell .business-personas { display: flex; flex-wrap: wrap; gap: 8px; padding: 16px; border-radius: 18px; background: #f5f5f5; border: 1px solid #e5e5e5; }
+.management-shell .business-personas button { min-height: 44px; border: 1px solid #e5e5e5; border-radius: 22px; padding: 9px 14px; background: #f5f5f5; color: #0a0a0a; font-size: 12px; font-weight: 700; }
+.management-shell .business-personas button[aria-pressed=true] { background: #0a0a0a; color: #ffffff; border-color: #0a0a0a; }
+.management-shell .business-context { background: #f5f5f5; border: 1px solid #e5e5e5; border-radius: 28px; padding: 30px; margin-bottom: 20px; }
 .management-shell .business-context h2 { font-size: 24px; line-height: 1.2; margin: 0; }
-.management-shell .business-scope { background: #eff4f0; border: 1px solid #b5c9ce; border-radius: 18px; padding: 16px; flex: 0 1 310px; min-width: 0; }
-.management-shell .business-scope select { width: 100%; min-height: 44px; padding: 10px; border: 1px solid #aec5cb; border-radius: 9px; background: #fffef8; color: #19363d; }
-.management-shell .management-content .panel { background: #eff4f0; border-color: #acc1c5; border-radius: 28px; padding: 30px; box-shadow: none; }
-.management-shell .management-content .stack > .panel { background: #e2edf0; }
+.management-shell .business-scope { background: #f5f5f5; border: 1px solid #e5e5e5; border-radius: 18px; padding: 16px; flex: 0 1 310px; min-width: 0; }
+.management-shell .business-scope select { width: 100%; min-height: 44px; padding: 10px; border: 1px solid #e5e5e5; border-radius: 9px; background: #ffffff; color: #0a0a0a; }
+.management-shell .management-content .panel { background: #f5f5f5; border-color: #e5e5e5; border-radius: 28px; padding: 30px; box-shadow: none; }
+.management-shell .management-content .stack > .panel { background: #f5f5f5; }
 .management-shell .management-content .dash-grid { display: grid; grid-template-columns: minmax(0,1.3fr) minmax(260px,.7fr); gap: 20px; align-items: start; }
 .management-shell .management-content .dash-left { display: grid; gap: 20px; min-width: 0; }
 .management-shell .management-content .stack { gap: 20px; min-width: 0; }
@@ -29,7 +29,7 @@
 .management-shell .management-content .business-tree-row :is(code,small) { overflow-wrap: anywhere; }
 .management-shell button:focus-visible,
 .management-shell summary:focus-visible,
-.management-shell a:focus-visible { outline: 3px solid #357da0; outline-offset: 3px; }
+.management-shell a:focus-visible { outline: 3px solid #d90429; outline-offset: 3px; }
 @media (max-width:1100px) {
   .management-shell .management-content .dash-grid,
   .management-shell .management-content .content-grid { grid-template-columns: minmax(0,1fr); }
@@ -51,12 +51,12 @@
 .management-shell .business-identity > div:last-child { min-width: 0; overflow-wrap: anywhere; }
 .management-shell .business-tree-row > div > div:first-child > div:first-child { flex-wrap: wrap; }
 .management-shell .business-permissions { margin-top: 18px; }
-.management-shell .business-permissions > summary { background: #eff4f0; }
+.management-shell .business-permissions > summary { background: #f5f5f5; }
 .management-shell .management-site-links { display: grid; gap: 4px; margin-bottom: 12px; }
-.management-shell .management-site-links a { display: flex; align-items: center; gap: 14px; min-height: 44px; padding: 8px 14px; border-radius: 14px; color: #d7ddd4; font-size: 12px; font-weight: 700; }
+.management-shell .management-site-links a { display: flex; align-items: center; gap: 14px; min-height: 44px; padding: 8px 14px; border-radius: 14px; color: #b3b3b3; font-size: 12px; font-weight: 700; }
 .management-shell .management-site-links .icon { filter: brightness(0) invert(.85); flex: none; }
-.management-shell .management-site-links a:hover { background: #454c48; }
+.management-shell .management-site-links a:hover { background: #1f1f1f; }
 .management-shell.is-collapsed .management-site-links a { padding: 8px 10px; }
 .management-shell.is-collapsed .management-site-links span { display: none; }
 .management-shell .management-menu-links { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 20px; }
-.management-shell .management-menu-links a { display: inline-flex; align-items: center; min-height: 44px; padding: 10px 14px; border: 1px solid #acc1c5; border-radius: 24px; background: #e2edf0; font-size: 12px; color: #19363d; font-weight: 700; }
+.management-shell .management-menu-links a { display: inline-flex; align-items: center; min-height: 44px; padding: 10px 14px; border: 1px solid #e5e5e5; border-radius: 24px; background: #f5f5f5; font-size: 12px; color: #0a0a0a; font-weight: 700; }

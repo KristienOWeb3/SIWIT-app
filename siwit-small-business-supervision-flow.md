@@ -31,6 +31,8 @@ Unverified applicants can finish their application and see its status. They cann
 
 ## 3. School-led business acquisition and the verified registry
 
+Backend update, 19 October 2026: [Prembly](siwit-prembly-kyb-backend-plan.md) is selected for CAC registration checks, Basic by default and Advanced when review requires it. Reuse valid business evidence across student attachments rather than requesting a fresh lookup per student. Admin still confirms representative authority and the actual site. Keep lookup result, admin approval, public listing and vacancies separate. Errors or inconclusive results route to retry/manual review; they do not grant roles or automatically invalidate signed work. Live integration, price and production access remain outstanding.
+
 The school provisions eligible students and can introduce SIWIT to existing placement contacts. Students can share a business-onboarding link with a workplace that has agreed to host them. With the appropriate school's authorisation, SIWIT can prepare onboarding support using its placement contacts and letters. This is the initial business-acquisition route; obtaining an official SIWES API is not a prerequisite.
 
 SIWIT builds its own registry of independently verified businesses, actual training sites and employer-authorised supervisors. Begin with the small group needed for the school pilot. Nationwide directory coverage is not required before the first placements work. Support organisation internships and skills-training centres where their actual training meets the student's course and school's requirements.

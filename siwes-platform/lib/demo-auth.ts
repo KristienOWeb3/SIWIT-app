@@ -317,7 +317,9 @@ export function routeFor(
 
   // Legacy DemoAccount fallback
   if (role === "institution") {
-    return access === "staff" ? "/institution?view=staff" : "/institution?view=owner";
+    if ((target as { view?: string }).view === "owner") return "/institution?view=owner";
+    if ((target as { view?: string }).view === "staff") return "/institution?view=staff";
+    return access === "staff" || access === "manager" ? "/institution?view=staff" : "/institution?view=owner";
   }
   if (role === "supervisor") {
     if (access === "owner") return "/workplace?view=owner";
@@ -388,7 +390,8 @@ export function getUserMemberships(email: string, customState?: AccountContractS
     } else if (
       primaryRole === "district_access_manager" ||
       primaryRole === "location_access_manager" ||
-      primaryRole === "branch_access_manager"
+      primaryRole === "branch_access_manager" ||
+      primaryRole === "staff_access_manager"
     ) {
       access = "manager";
     } else if (primaryRole === "workplace_supervisor") {

@@ -1,111 +1,230 @@
-/* Screen-only brand treatment. Layout and printed training records stay owned
-   by their existing stylesheets. All selectors are scoped to platform roots. */
+/* SIWIT colour layer: white ground, black structure, red for what is next.
+   Token names and values mirror the SIWIT design system. The rules are screen-only;
+   layout and printed training records stay owned by their existing stylesheets. */
+:root {
+  --paper: #ffffff;
+  --paper-soft: #f5f5f5;
+  --paper-dim: #ebebeb;
+  --line: #e5e5e5;
+  --line-strong: #8a8a8a;
+  --ink: #0a0a0a;
+  --ink-raised: #1f1f1f;
+  --ink-line: #616161;
+  --muted: #525252;
+  --subtle: #6b6b6b;
+  --on-ink: #ffffff;
+  --on-ink-muted: #b3b3b3;
+  --red: #d90429;
+  --red-deep: #a80320;
+  --red-wash: #fdecee;
+  --on-red: #ffffff;
+  --focus: var(--red);
+}
+
 @media screen {
   .app-shell,
   .auth-page {
-    --platform-forest: #123d32;
-    --platform-pine: #21614d;
-    --platform-paper: #f7f6ef;
-    --platform-lime: #d8ef89;
-    --platform-ink: #182b24;
-    --platform-muted: #596b62;
-    --platform-sage: #edf2e9;
-    --platform-line: #c8d4c8;
-    color: var(--platform-ink);
-    accent-color: var(--platform-pine);
-  }
-
-  .app-shell,
-  .app-shell .sidebar {
-    background: var(--platform-forest);
+    color: var(--ink);
+    accent-color: var(--ink);
   }
 
   .app-shell .workspace,
   .auth-page {
-    background: var(--platform-paper);
+    background: var(--paper);
   }
 
+  /* Sidebar: black rail, red marks the current section. */
   .app-shell .sidebar {
-    color: var(--platform-paper);
-    scrollbar-color: #648575 transparent;
+    background: var(--ink);
+    color: var(--on-ink);
+    scrollbar-color: var(--ink-line) transparent;
   }
 
   .app-shell .sidebar :is(.identity, .collapse) {
-    background: #1c4b3d;
-    border-color: #527463;
+    background: var(--ink-raised);
+    border-color: var(--ink-line);
+    color: var(--on-ink);
+  }
+
+  .app-shell .sidebar .avatar,
+  .app-shell .business-context .avatar {
+    background: var(--paper);
+    color: var(--ink);
   }
 
   .app-shell .sidebar :is(.identity-copy small, .side-nav button, .side-bottom > button),
   .management-shell .management-site-links a {
-    color: #e0e9da;
+    color: var(--on-ink-muted);
   }
 
   .app-shell :is(.side-nav button, .side-bottom > button):hover,
   .management-shell .management-site-links a:hover {
-    background: #265443;
+    background: var(--ink-raised);
+    color: var(--on-ink);
   }
 
   .app-shell :is(.side-nav button, .side-bottom > button).selected {
-    background: var(--platform-lime);
-    color: var(--platform-forest);
+    background: var(--red);
+    color: var(--on-red);
   }
 
-  .app-shell :is(.page-title h1, .eyebrow, .feature-value),
-  .auth-page :is(h1, h2, .eyebrow, .auth-wordmark) {
-    color: var(--platform-forest);
+  .app-shell :is(.side-nav button, .side-bottom > button).selected .icon {
+    filter: brightness(0) invert(1);
   }
 
-  .app-shell :is(.page-context, .page-heading p, .page-controls time, .workspace-footer, .lead),
+  .app-shell .role-links {
+    border-color: var(--ink-raised);
+  }
+
+  .app-shell .role-links small {
+    color: var(--on-ink-muted);
+  }
+
+  .app-shell .role-links a {
+    background: var(--ink-raised);
+    color: var(--on-ink-muted);
+  }
+
+  .app-shell .role-links a[aria-current="page"] {
+    background: var(--paper);
+    color: var(--ink);
+  }
+
+  /* Text roles */
+  .app-shell :is(.page-title h1, .feature-value),
+  .auth-page :is(h1, h2, .auth-wordmark) {
+    color: var(--ink);
+  }
+
+  .app-shell :is(.eyebrow, .page-context, .title-kicker),
+  .auth-page .eyebrow {
+    color: var(--muted);
+  }
+
+  .app-shell :is(.page-heading p, .page-controls time, .lead),
   .app-shell :is(.student-home, .workplace-home, .institution-home) p,
-  .auth-page :is(.auth-helper, .auth-intro > p, .auth-preview small, .auth-footer) {
-    color: var(--platform-muted);
+  .auth-page :is(.auth-helper, .auth-intro > p, .auth-preview small) {
+    color: var(--muted);
+  }
+
+  .app-shell .workspace-footer,
+  .auth-page .auth-footer {
+    color: var(--subtle);
   }
 
   .app-shell :is(.page-title, .workspace-footer) {
-    border-color: var(--platform-line);
+    border-color: var(--line);
   }
 
+  /* Panels: white with a hairline. */
   .app-shell .panel,
   .management-shell .management-content .panel,
   .management-shell .admin-panel,
   .app-shell :where(.student-home, .workplace-home, .institution-home) > section {
-    border-color: var(--platform-line);
-    background: #fff;
-    box-shadow: 0 2px 4px #123d3205;
-  }
-
-  .app-shell :is(.student-home-lead, .workplace-home-header, .institution-home-roster),
-  .management-shell .business-context,
-  .management-shell .admin-panel:first-of-type {
-    background: var(--platform-sage);
-    border-color: var(--platform-line);
+    border-color: var(--line);
+    background: var(--paper);
+    box-shadow: none;
   }
 
   .app-shell :is(.student-home-report, .workplace-home-access, .institution-home-records),
   .management-shell .management-content .stack > .panel {
-    background: #f0f3eb;
+    background: var(--paper-soft);
   }
 
+  /* One black lead panel per dashboard. It holds the red action. */
+  .app-shell :is(.student-home-lead, .workplace-home-header, .institution-home-roster),
+  .app-shell.management-shell .business-context {
+    background: var(--ink);
+    border-color: var(--ink);
+    color: var(--on-ink);
+  }
+
+  .app-shell :is(.student-home-lead, .workplace-home-header, .institution-home-roster, .business-context) :is(h2, strong) {
+    color: var(--on-ink);
+  }
+
+  .app-shell :is(.student-home-lead, .workplace-home-header, .institution-home-roster, .business-context) :is(p, .eyebrow, span:not(.badge)) {
+    color: var(--on-ink-muted);
+  }
+
+  .app-shell :is(.student-home-lead, .workplace-home-header, .institution-home-roster) .button.dark {
+    background: var(--red);
+    border-color: var(--red);
+    color: var(--on-red);
+  }
+
+  .app-shell :is(.student-home-lead, .workplace-home-header, .institution-home-roster) .button.dark:hover:not(:disabled) {
+    background: var(--red-deep);
+    border-color: var(--red-deep);
+  }
+
+  .app-shell :is(.student-home-lead, .workplace-home-header, .institution-home-roster, .business-context) .button.outline {
+    background: transparent;
+    border-color: var(--on-ink);
+    color: var(--on-ink);
+  }
+
+  .app-shell :is(.student-home-lead, .workplace-home-header, .institution-home-roster, .business-context) .button.outline:hover:not(:disabled) {
+    background: var(--ink-raised);
+  }
+
+  /* Cards and quiet fills */
   .app-shell :is(.workplace-card, .detail-record, .report-meta div, .alert-popover),
   .management-shell :is(.admin-entity-card, .admin-modal) {
-    background: #fff;
-    border-color: var(--platform-line);
+    background: var(--paper);
+    border-color: var(--line);
+  }
+
+  .app-shell :is(.metric-panel:hover, .workplace-card:hover) {
+    border-color: var(--ink);
   }
 
   .app-shell :is(.queue-hero, .empty-state, .billing-preview, .hint, .notice),
-  .management-shell :is(.business-scope, .business-personas, .admin-queue-sidebar, .admin-data-item, .admin-inspect-header, .admin-boundary-box) {
-    background: var(--platform-sage);
-    border-color: var(--platform-line);
-    color: var(--platform-forest);
+  .management-shell :is(.business-scope, .business-personas, .admin-queue-sidebar, .admin-data-item, .admin-inspect-header) {
+    background: var(--paper-soft);
+    border-color: var(--line);
+    color: var(--ink);
   }
 
+  .app-shell :is(.queue-hero, .empty-state, .billing-preview) {
+    border-color: var(--line-strong);
+  }
+
+  .app-shell :is(.queue-hero, .empty-state) :is(strong, span) {
+    color: inherit;
+  }
+
+  .app-shell .success-callout {
+    background: var(--ink);
+    color: var(--on-ink);
+  }
+
+  .app-shell .activity-icon,
+  .app-shell .guide-list span {
+    background: var(--paper-soft);
+    border-color: var(--line);
+    color: var(--ink);
+  }
+
+  /* Controls that sit on white */
   .app-shell :is(.institution-action-grid button, .mobile-menu-page nav button, .bell-button, .mobile-profile-trigger, .mobile-trigger),
   .management-shell :is(details > summary, .business-permissions > summary, .business-personas button, .management-menu-links a) {
-    background: var(--platform-sage);
-    color: var(--platform-forest);
-    border-color: var(--platform-line);
+    background: var(--paper);
+    color: var(--ink);
+    border-color: var(--line-strong);
   }
 
+  .app-shell :is(.institution-action-grid button, .mobile-menu-page nav button, .bell-button):hover,
+  .management-shell :is(details > summary, .business-personas button):hover {
+    background: var(--paper-dim);
+  }
+
+  .app-shell .bell-button i {
+    background: var(--red);
+    border-color: var(--paper);
+  }
+
+  /* Buttons */
   .app-shell :is(.button, .upload-control, .text-link, .record-actions .button, .workplace-footer .button),
   .management-shell :is(.admin-btn, .admin-filter-pill),
   .auth-page :is(.auth-submit, .auth-back, .auth-paste-btn) {
@@ -115,80 +234,156 @@
   .app-shell .button.dark,
   .app-shell .upload-control,
   .management-shell .admin-btn.primary,
-  .auth-page .auth-submit {
-    background: var(--platform-forest);
-    border-color: var(--platform-forest);
-    color: #fff;
+  .auth-page :is(.auth-paste-btn, .membership-btn) {
+    background: var(--ink);
+    border-color: var(--ink);
+    color: var(--on-ink);
     box-shadow: none;
   }
 
   .app-shell .button.dark:hover:not(:disabled),
   .management-shell .admin-btn.primary:hover:not(:disabled),
-  .auth-page .auth-submit:hover:not(:disabled) {
-    background: var(--platform-pine);
-    border-color: var(--platform-pine);
+  .auth-page .membership-btn:hover {
+    background: var(--ink-raised);
+    border-color: var(--ink-raised);
   }
 
   .app-shell .button.outline,
   .management-shell .admin-btn.outline {
-    background: transparent;
-    border-color: #72917f;
-    color: var(--platform-forest);
+    background: var(--paper);
+    border-color: var(--ink);
+    color: var(--ink);
   }
 
   .app-shell .button.outline:hover:not(:disabled),
   .management-shell .admin-btn.outline:hover:not(:disabled) {
-    background: var(--platform-sage);
+    background: var(--paper-dim);
+  }
+
+  /* The one red button on sign-in. */
+  .auth-page .auth-submit {
+    background: var(--red);
+    border-color: var(--red);
+    color: var(--on-red);
+    box-shadow: none;
+  }
+
+  .auth-page .auth-submit:hover:not(:disabled) {
+    background: var(--red-deep);
+    border-color: var(--red-deep);
   }
 
   .app-shell .text-link,
+  .app-shell .hint a,
   .auth-page .auth-back {
-    color: var(--platform-pine);
+    color: var(--red);
     text-underline-offset: 4px;
   }
 
   .app-shell .text-link:hover,
   .auth-page .auth-back:hover {
+    color: var(--red-deep);
     text-decoration: underline;
   }
 
-  .app-shell :is(.form-block input, .form-block select, .form-block textarea, .inline-label input, .inline-label textarea, .search-control, .filters select),
+  /* Status: shape and word carry the meaning, not hue. */
+  .app-shell .badge {
+    background: var(--paper);
+    border-color: var(--line-strong);
+    color: var(--ink);
+  }
+
+  .app-shell .badge.success {
+    background: var(--ink);
+    border-color: var(--ink);
+    color: var(--on-ink);
+  }
+
+  .app-shell .badge.alert {
+    background: var(--red-wash);
+    border-color: var(--red);
+    color: var(--red-deep);
+  }
+
+  .app-shell :is(.student-home-lead, .workplace-home-header, .institution-home-roster, .business-context) .badge {
+    background: transparent;
+    border-color: var(--on-ink);
+    color: var(--on-ink);
+  }
+
+  .app-shell :is(.student-home-lead, .workplace-home-header, .institution-home-roster, .business-context) .badge.success {
+    background: var(--paper);
+    border-color: var(--paper);
+    color: var(--ink);
+  }
+
+  .app-shell :is(.student-home-lead, .workplace-home-header, .institution-home-roster, .business-context) .badge.alert {
+    background: var(--red);
+    border-color: var(--red);
+    color: var(--on-red);
+  }
+
+  /* Form controls */
+  .app-shell :is(.form-block input, .form-block select, .form-block textarea, .inline-label input, .inline-label textarea, .search-control, .filters select, .logbook-edit input, .logbook-edit select, .logbook-edit textarea, .weekly-remark-form textarea),
   .management-shell :is(.business-scope select, .admin-search-input, .admin-select),
   .auth-page .auth-form :is(input, select) {
-    color: var(--platform-ink);
-    background: #fff;
-    border-color: #8b9f91;
+    color: var(--ink);
+    background: var(--paper);
+    border-color: var(--line-strong);
   }
 
-  .app-shell .search-control:focus-within {
-    outline: 3px solid var(--platform-pine);
-    outline-offset: 3px;
+  .app-shell :is(.form-block input, .form-block select, .form-block textarea, .inline-label input, .filters select):hover,
+  .auth-page .auth-form :is(input, select):hover {
+    border-color: var(--ink);
   }
 
-  .app-shell .student-home-progress li.current {
-    color: var(--platform-pine);
+  /* Progress: done is black, current is red, ahead is outlined. */
+  .app-shell .student-home-progress li span,
+  .app-shell .journey-count,
+  .app-shell .steps span {
+    background: var(--paper);
+    border-color: var(--line-strong);
+    color: var(--muted);
+  }
+
+  .app-shell .student-home-progress li.done span,
+  .app-shell .journey-item.complete .journey-count,
+  .app-shell .steps .done span {
+    background: var(--ink);
+    border-color: var(--ink);
+    color: var(--on-ink);
+  }
+
+  .app-shell .student-home-progress li.current,
+  .app-shell .steps .now {
+    color: var(--ink);
   }
 
   .app-shell .student-home-progress li.current span,
-  .app-shell .journey-item.current .journey-count {
-    background: var(--platform-lime);
-    border-color: #809c58;
-    color: var(--platform-forest);
+  .app-shell .journey-item.current .journey-count,
+  .app-shell .steps .now span {
+    background: var(--red);
+    border-color: var(--red);
+    color: var(--on-red);
   }
 
+  /* Selected states */
+  .app-shell .assignment-list button.active,
+  .app-shell .demo-switcher a[aria-current="page"],
   .management-shell .admin-entity-card.selected {
-    background: var(--platform-sage);
-    border-color: var(--platform-pine);
-    box-shadow: 0 0 0 1px var(--platform-pine);
+    background: var(--paper-soft);
+    border-color: var(--ink);
+    box-shadow: 0 0 0 1px var(--ink);
   }
 
   .management-shell .admin-filter-pill.active,
   .management-shell .business-personas button[aria-pressed="true"] {
-    background: var(--platform-forest);
-    border-color: var(--platform-forest);
-    color: #fff;
+    background: var(--ink);
+    border-color: var(--ink);
+    color: var(--on-ink);
   }
 
+  /* Sign-in */
   .auth-page .auth-brand-logo {
     display: block;
     width: 36px;
@@ -200,78 +395,91 @@
     display: inline-flex;
     align-items: center;
     min-height: 44px;
-    color: var(--platform-pine);
+    color: var(--ink);
   }
 
   .auth-page.auth-redesign .auth-card {
-    background: #fff;
-    border-color: var(--platform-line);
-    box-shadow: 0 18px 55px #123d320a;
+    background: var(--paper);
+    border-color: var(--line);
+    box-shadow: 0 14px 38px rgba(10, 10, 10, 0.08);
   }
 
   .auth-page :is(.auth-tabs, .auth-preview, .auth-preview > div, .auth-demo-accounts, .auth-top, .auth-footer) {
-    border-color: var(--platform-line);
+    border-color: var(--line);
   }
 
   .auth-page .auth-tabs {
-    background: var(--platform-sage);
+    background: var(--paper-soft);
   }
 
   .auth-page .auth-tabs a {
-    color: var(--platform-muted);
+    color: var(--muted);
   }
 
   .auth-page .auth-tabs a.active {
-    background: #fff;
-    color: var(--platform-forest);
+    background: var(--paper);
+    color: var(--ink);
   }
 
   .auth-page .auth-preview span {
-    color: var(--platform-pine);
+    color: var(--red);
   }
 
   .auth-page .auth-message {
-    background: var(--platform-sage);
-    border-color: var(--platform-line);
-    color: var(--platform-forest);
+    background: var(--paper-soft);
+    border-color: var(--line);
+    color: var(--ink);
   }
 
   .auth-page .auth-message[role="alert"] {
-    background: #fff0eb;
-    border-color: #cc8c79;
-    color: #842e21;
+    background: var(--red-wash);
+    border-color: var(--red);
+    color: var(--red-deep);
   }
 
+  /* Focus: one red ring everywhere. */
   .app-shell :is(button, a, summary, input, select, textarea):focus-visible,
-  .auth-page :is(button, a, input, select, textarea):focus-visible {
-    outline: 3px solid var(--platform-pine);
-    outline-offset: 3px;
-  }
-
-  .app-shell .sidebar :is(button, a):focus-visible,
-  .app-shell .mobile-bottom-nav button:focus-visible {
-    outline-color: var(--platform-lime);
-  }
-
+  .auth-page :is(button, a, input, select, textarea):focus-visible,
+  .app-shell .search-control:focus-within,
   .app-shell .upload-control:focus-within {
-    outline: 3px solid var(--platform-pine);
-    outline-offset: 3px;
+    outline: 3px solid var(--focus);
+    outline-offset: 2px;
+  }
+}
+
+@media screen and (min-width: 701px) {
+  .app-shell {
+    background: var(--ink);
   }
 }
 
 @media screen and (max-width: 700px) {
   .app-shell .mobile-nav-main {
-    background: var(--platform-forest);
-    border-color: #527463;
+    background: var(--ink);
+    border-color: var(--ink-line);
   }
 
-  .app-shell .mobile-nav-main button[aria-current="page"] {
-    background: var(--platform-lime);
-    color: var(--platform-forest);
+  .app-shell .mobile-bottom-nav button {
+    color: var(--on-ink-muted);
   }
 
-  .app-shell .mobile-nav-main button[aria-current="page"] .icon {
-    filter: none;
+  .app-shell .mobile-bottom-nav button:hover {
+    background: var(--ink-raised);
+  }
+
+  .app-shell .mobile-bottom-nav .mobile-nav-extra {
+    background: var(--ink) !important;
+    border-color: var(--ink-line) !important;
+  }
+
+  .app-shell .mobile-nav-main button[aria-current="page"],
+  .app-shell .mobile-bottom-nav .mobile-nav-extra[aria-current="page"] {
+    background: var(--red) !important;
+    color: var(--on-red);
+  }
+
+  .app-shell .mobile-bottom-nav button[aria-current="page"] .icon {
+    filter: brightness(0) invert(1);
   }
 
   .app-shell .mobile-profile-trigger {

@@ -10,6 +10,8 @@ import {
   type Organization,
   type StudentRosterRecord,
   ROLE_LABELS,
+  claimInstitutionOwner,
+  claimInstitutionStaffInvitation,
   claimInvitation,
   claimRosterRecord,
   loadContractState,
@@ -28,7 +30,7 @@ import {
 } from "@/lib/demo-auth";
 
 type Mode = "sign-in" | "sign-up";
-type SignInStep = "email" | "otp" | "chooser" | "unknown" | "activation_invite" | "activation_roster";
+type SignInStep = "email" | "otp" | "chooser" | "unknown" | "activation_invite" | "activation_roster" | "activation_owner";
 type SignUpStep = "form" | "otp" | "success";
 
 const validEmail = /^\S+@\S+\.\S+$/;
@@ -47,6 +49,7 @@ export default function AuthScreen({ mode: initialMode }: { mode: Mode }) {
   const [resolvedMemberships, setResolvedMemberships] = useState<ResolvedMembership[]>([]);
 
   // First access / activation states
+  const [pendingOwnerOrg, setPendingOwnerOrg] = useState<Organization | null>(null);
   const [pendingInvitation, setPendingInvitation] = useState<Invitation | null>(null);
   const [invitationOrg, setInvitationOrg] = useState<Organization | null>(null);
   const [inviteeName, setInviteeName] = useState("");
@@ -143,6 +146,19 @@ export default function AuthScreen({ mode: initialMode }: { mode: Mode }) {
     const contractState = loadContractState();
     const memberships = getUserMemberships(normEmail, contractState);
 
+    // 0. Check for unclaimed institution ownership
+    const pendingOwner = contractState.organizations.find(
+      (o) =>
+        o.type === "institution" &&
+        emailOf(o.intendedOwnerEmail || o.ownerEmail) === normEmail &&
+        !o.ownerClaimed
+    );
+    if (pendingOwner) {
+      setPendingOwnerOrg(pendingOwner);
+      setSignInStep("activation_owner");
+      return;
+    }
+
     // 1. Check for pending or expired/revoked invitations
     const emailInvitations = contractState.invitations.filter((invitation) => emailOf(invitation.recipientEmail) === normEmail && invitation.status !== "accepted");
     const invitation = emailInvitations.find((item) => item.status === "pending" && Date.parse(item.expiresAt) > Date.now())
@@ -164,7 +180,6 @@ export default function AuthScreen({ mode: initialMode }: { mode: Mode }) {
       const org = contractState.organizations.find((o) => o.id === rosterRecord.institutionId) ?? null;
       setPendingRosterRecord(rosterRecord);
       setRosterOrg(org);
-      setRosterMatric(rosterRecord.matricNumber);
       setSignInStep("activation_roster");
       return;
     }
@@ -197,12 +212,49 @@ export default function AuthScreen({ mode: initialMode }: { mode: Mode }) {
     router.push(membership.route);
   }
 
+  // First Access: Activate Institution Owner
+  function handleActivateInstitutionOwner() {
+    if (!pendingOwnerOrg) return;
+    const contractState = loadContractState();
+    const claimRes = claimInstitutionOwner(email, pendingOwnerOrg.id, contractState);
+    if (!claimRes.ok) {
+      setErrorMessage(claimRes.error ?? "Failed to claim institution ownership.");
+      return;
+    }
+
+    const nextState = claimRes.state as AccountContractState;
+    saveContractState(nextState);
+
+    const memberships = getUserMemberships(email, nextState);
+    const mem = memberships.find((m) => m.organizationId === pendingOwnerOrg.id);
+    if (mem) {
+      saveSession(createSessionFromMembership(mem, email));
+    } else {
+      const session: DemoSession = {
+        email: emailOf(email),
+        orgId: pendingOwnerOrg.id,
+        orgName: pendingOwnerOrg.name,
+        role: "institution_owner",
+        roleLabel: "Institution Owner",
+        access: "owner",
+        scope: { institutionId: pendingOwnerOrg.id },
+        dashboardRole: "institution",
+        signedInAt: new Date().toISOString(),
+      };
+      saveSession(session);
+    }
+    router.push("/institution?view=owner");
+  }
+
   // First Access: Activate Invited Staff
   function handleActivateInvitation() {
     if (!pendingInvitation) return;
     const contractState = loadContractState();
 
-    const claimRes = claimInvitation(email, pendingInvitation.token, contractState);
+    const claimRes =
+      invitationOrg?.type === "institution"
+        ? claimInstitutionStaffInvitation(email, pendingInvitation.token, contractState)
+        : claimInvitation(email, pendingInvitation.token, contractState);
     if (!claimRes.ok) {
       setErrorMessage(claimRes.error ?? "Failed to activate invitation.");
       return;
@@ -228,35 +280,43 @@ export default function AuthScreen({ mode: initialMode }: { mode: Mode }) {
       saveSession(createSessionFromMembership(mem, email));
       router.push(mem.route);
     } else {
-      router.push("/workplace?view=staff");
+      router.push(invitationOrg?.type === "institution" ? "/institution?view=staff" : "/workplace?view=staff");
     }
   }
 
   // First Access: Activate Rostered Student
   function handleActivateRosterRecord() {
     if (!pendingRosterRecord) return;
-    const matric = rosterMatric.trim().toUpperCase() || pendingRosterRecord.matricNumber;
     const contractState = loadContractState();
 
-    const claimRes = claimRosterRecord(email, matric, contractState);
+    const claimRes = claimRosterRecord(email, pendingRosterRecord.id, contractState);
     if (!claimRes.ok) {
       setErrorMessage(claimRes.error ?? "Failed to claim student roster record.");
       return;
     }
 
-    saveContractState(claimRes.state as AccountContractState);
-    const session: DemoSession = {
-      email: emailOf(email),
-      orgId: pendingRosterRecord.institutionId,
-      orgName: rosterOrg?.name ?? "Institution",
-      role: "student",
-      roleLabel: "Student",
-      access: "student",
-      scope: { institutionId: pendingRosterRecord.institutionId, studentId: emailOf(email) },
-      dashboardRole: "student",
-      signedInAt: new Date().toISOString(),
-    };
-    saveSession(session);
+    const nextState = claimRes.state as AccountContractState;
+    saveContractState(nextState);
+
+    const memberships = getUserMemberships(email, nextState);
+    const mem = memberships.find((m) => m.organizationId === pendingRosterRecord.institutionId);
+
+    if (mem) {
+      saveSession(createSessionFromMembership(mem, email));
+    } else {
+      const session: DemoSession = {
+        email: emailOf(email),
+        orgId: pendingRosterRecord.institutionId,
+        orgName: rosterOrg?.name ?? "Institution",
+        role: "student",
+        roleLabel: "Student",
+        access: "student",
+        scope: { institutionId: pendingRosterRecord.institutionId, studentId: emailOf(email) },
+        dashboardRole: "student",
+        signedInAt: new Date().toISOString(),
+      };
+      saveSession(session);
+    }
     router.push("/student");
   }
 
@@ -361,7 +421,7 @@ export default function AuthScreen({ mode: initialMode }: { mode: Mode }) {
     <main className="auth-page auth-redesign">
       <header className="auth-top">
         <Link href="/" className="auth-wordmark">
-          <img className="auth-brand-logo" src="/brand/mark.svg" alt="" width={36} height={36} /> SIWIT
+          <img className="auth-brand-logo" src="/brand/mark-mono.svg" alt="" width={36} height={36} /> SIWIT
         </Link>
         <Link href="/">Back to website</Link>
       </header>
@@ -439,6 +499,7 @@ export default function AuthScreen({ mode: initialMode }: { mode: Mode }) {
                   {signInStep === "unknown" && "REGISTRATION GUIDANCE"}
                   {signInStep === "activation_invite" && "FIRST ACCESS"}
                   {signInStep === "activation_roster" && "STUDENT ACTIVATION"}
+                  {signInStep === "activation_owner" && "OWNER ACTIVATION"}
                 </span>
 
                 <h2>
@@ -448,6 +509,7 @@ export default function AuthScreen({ mode: initialMode }: { mode: Mode }) {
                   {signInStep === "unknown" && "No account found"}
                   {signInStep === "activation_invite" && "Accept invitation"}
                   {signInStep === "activation_roster" && "Claim student account"}
+                  {signInStep === "activation_owner" && "Claim institution ownership"}
                 </h2>
 
                 {/* --- Step 1: Email Input --- */}
@@ -482,7 +544,7 @@ export default function AuthScreen({ mode: initialMode }: { mode: Mode }) {
                     {/* Authority Demo Helpers */}
                     <div className="auth-demo-accounts">
                       <strong>Authority demo helper accounts:</strong>
-                      <p style={{ margin: "2px 0 8px", fontSize: "11px", color: "#4f666d" }}>
+                      <p style={{ margin: "2px 0 8px", fontSize: "11px", color: "#525252" }}>
                         Click any role to test instant sign-in and multi-membership resolution:
                       </p>
                       <div className="auth-demo-grid">
@@ -606,7 +668,7 @@ export default function AuthScreen({ mode: initialMode }: { mode: Mode }) {
                 {/* --- Step 4: Unknown Email Guidance --- */}
                 {signInStep === "unknown" && (
                   <div>
-                    <div className="auth-notice-banner" style={{ background: "#fdf2e9", borderColor: "#e09f67", color: "#7a3e0c" }}>
+                    <div className="auth-notice-banner" style={{ background: "#f5f5f5", borderColor: "#8a8a8a", color: "#0a0a0a" }}>
                       <strong>No account found for {email}</strong>
                       <p style={{ margin: "4px 0 0" }}>
                         Neither active memberships, pending invitations, nor roster records matched this email.
@@ -641,7 +703,7 @@ export default function AuthScreen({ mode: initialMode }: { mode: Mode }) {
                       <button
                         type="button"
                         className="auth-submit"
-                        style={{ background: "#214e66" }}
+                        style={{ background: "#1f1f1f" }}
                         onClick={() => {
                           setMode("sign-up");
                           setSignUpEntityType("institution");
@@ -653,7 +715,7 @@ export default function AuthScreen({ mode: initialMode }: { mode: Mode }) {
                       <button
                         type="button"
                         className="auth-submit"
-                        style={{ background: "#395b45" }}
+                        style={{ background: "#1f1f1f" }}
                         onClick={() => {
                           setMode("sign-up");
                           setSignUpEntityType("business");
@@ -684,7 +746,7 @@ export default function AuthScreen({ mode: initialMode }: { mode: Mode }) {
                     </p>
 
                     {pendingInvitation.status === "expired" || Date.parse(pendingInvitation.expiresAt) <= Date.now() ? (
-                      <div className="auth-notice-banner" style={{ background: "#fbebee", borderColor: "#d97380", color: "#781a26" }}>
+                      <div className="auth-notice-banner" style={{ background: "#fdecee", borderColor: "#d90429", color: "#a80320" }}>
                         <strong>Invitation Expired</strong>
                         <p style={{ margin: "4px 0 0" }}>
                           This invitation expired on {new Date(pendingInvitation.expiresAt).toLocaleDateString()}.
@@ -692,7 +754,7 @@ export default function AuthScreen({ mode: initialMode }: { mode: Mode }) {
                         </p>
                       </div>
                     ) : pendingInvitation.status === "revoked" ? (
-                      <div className="auth-notice-banner" style={{ background: "#fbebee", borderColor: "#d97380", color: "#781a26" }}>
+                      <div className="auth-notice-banner" style={{ background: "#fdecee", borderColor: "#d90429", color: "#a80320" }}>
                         <strong>Invitation Revoked</strong>
                         <p style={{ margin: "4px 0 0" }}>
                           This invitation was revoked by your administrator. Revoked invitations cannot activate access.
@@ -703,8 +765,15 @@ export default function AuthScreen({ mode: initialMode }: { mode: Mode }) {
                         <div className="auth-info-card">
                           <h3>Invitation Details</h3>
                           <p><strong>Organization:</strong> {invitationOrg?.name}</p>
-                          <p><strong>Proposed Role:</strong> {ROLE_LABELS[pendingInvitation.role]}</p>
-                          {pendingInvitation.scope.unitId && <p><strong>Training site:</strong> {invitationOrg?.units.find((site) => site.id === pendingInvitation.scope.unitId)?.name ?? "Unavailable"}</p>}
+                          <p><strong>Proposed Role:</strong> {ROLE_LABELS[pendingInvitation.role] ?? pendingInvitation.role}</p>
+                          <p>
+                            <strong>Assigned Scope:</strong>{" "}
+                            {pendingInvitation.scope.department
+                              ? `Department: ${pendingInvitation.scope.department}`
+                              : pendingInvitation.scope.unitId
+                              ? `Training site: ${invitationOrg?.units.find((site) => site.id === pendingInvitation.scope.unitId)?.name ?? "Assigned Site"}`
+                              : "Full Organization Scope"}
+                          </p>
                           <p>Confirming your email establishes your identity. Access also requires a current workplace invitation and verified training site.</p>
                           <p><strong>Invited By:</strong> {pendingInvitation.inviterEmail}</p>
                         </div>
@@ -748,25 +817,63 @@ export default function AuthScreen({ mode: initialMode }: { mode: Mode }) {
 
                     <div className="auth-info-card">
                       <h3>Student Particulars</h3>
+                      <p><strong>Full Name:</strong> {pendingRosterRecord.fullName}</p>
+                      <p><strong>Registration / Matric Number:</strong> {pendingRosterRecord.matricNumber}</p>
                       <p><strong>Institution:</strong> {rosterOrg?.name}</p>
                       <p><strong>Department:</strong> {pendingRosterRecord.department}</p>
                       <p><strong>Academic Session:</strong> {pendingRosterRecord.session}</p>
                     </div>
 
-                    <div className="auth-form">
-                      <label htmlFor="roster-matric">Matriculation / Registration Number</label>
-                      <input
-                        id="roster-matric"
-                        type="text"
-                        value={rosterMatric}
-                        onChange={(e) => setRosterMatric(e.target.value)}
-                        placeholder="e.g. CARITAS/CE/2026/001"
-                      />
+                    <div className="auth-notice-banner" style={{ background: "#f5f5f5", borderColor: "#e5e5e5", color: "#0a0a0a", margin: "14px 0" }}>
+                      <strong>Provided by your institution. Contact your school for corrections.</strong>
+                    </div>
 
-                      {errorMessage && <p className="auth-message" role="alert">{errorMessage}</p>}
+                    {errorMessage && <p className="auth-message" role="alert">{errorMessage}</p>}
 
+                    <div className="auth-form" style={{ marginTop: "12px" }}>
                       <button type="button" className="auth-submit" onClick={handleActivateRosterRecord}>
-                        Claim Student Account & Open Logbook
+                        Claim Student Account
+                      </button>
+                    </div>
+
+                    <button
+                      type="button"
+                      className="auth-back"
+                      style={{ marginTop: "12px" }}
+                      onClick={() => setSignInStep("email")}
+                    >
+                      ← Return to sign in
+                    </button>
+                  </div>
+                )}
+
+                {/* --- Step 7: First Access / Activate Institution Owner --- */}
+                {signInStep === "activation_owner" && pendingOwnerOrg && (
+                  <div>
+                    <p className="auth-helper">
+                      You have been designated as the Institution Owner for <strong>{pendingOwnerOrg.name}</strong>. Claim your institution account to begin managing your school.
+                    </p>
+
+                    <div className="auth-info-card">
+                      <h3>Institution Particulars</h3>
+                      <p><strong>School Name:</strong> {pendingOwnerOrg.name}</p>
+                      <p><strong>Designated Administrator:</strong> {pendingOwnerOrg.intendedOwnerName ?? email}</p>
+                      <p><strong>Administrator Email:</strong> {email}</p>
+                      {pendingOwnerOrg.metadata?.schoolDomain && (
+                        <p><strong>Domain:</strong> {pendingOwnerOrg.metadata.schoolDomain}</p>
+                      )}
+                      <p><strong>Status:</strong> {pendingOwnerOrg.verificationStatus}</p>
+                    </div>
+
+                    {errorMessage && <p className="auth-message" role="alert">{errorMessage}</p>}
+
+                    <div className="auth-form" style={{ marginTop: "16px" }}>
+                      <button
+                        type="button"
+                        className="auth-submit"
+                        onClick={handleActivateInstitutionOwner}
+                      >
+                        Claim Institution Ownership &amp; Open Dashboard
                       </button>
                     </div>
 
@@ -1007,14 +1114,14 @@ export default function AuthScreen({ mode: initialMode }: { mode: Mode }) {
                 {/* Sign-Up Success */}
                 {signUpStep === "success" && createdOrg && (
                   <div className="auth-form">
-                    <div className="auth-otp-banner" style={{ borderColor: "#276987", background: "#f0f8fb" }}>
-                      <span className="auth-otp-badge" style={{ color: "#1c5274" }}>
+                    <div className="auth-otp-banner" style={{ borderColor: "#616161", background: "#f5f5f5" }}>
+                      <span className="auth-otp-badge" style={{ color: "#0a0a0a" }}>
                         ✓ Application Submitted (Pending Verification)
                       </span>
-                      <h3 style={{ margin: "6px 0 2px", fontSize: "18px", color: "#163442" }}>
+                      <h3 style={{ margin: "6px 0 2px", fontSize: "18px", color: "#0a0a0a" }}>
                         {createdOrg.name}
                       </h3>
-                      <p style={{ margin: "0", fontSize: "12px", color: "#486b77" }}>
+                      <p style={{ margin: "0", fontSize: "12px", color: "#525252" }}>
                         Your organization application has been created in <strong>Pending</strong> verification state.
                         As the owner, you can complete onboarding and view your verification status. Operational actions
                         and trusted sign-offs activate once reviewed by platform administration.

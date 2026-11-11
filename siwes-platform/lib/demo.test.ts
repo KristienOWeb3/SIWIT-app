@@ -281,3 +281,14 @@ describe("fictional SIWES presentation state", () => {
     vi.unstubAllGlobals();
   });
 });
+
+describe("daily entry length fits the printed logbook box", () => {
+  it("accepts up to 500 characters and refuses longer entries", () => {
+    const state = activePlacement();
+    const fits = reduceDemo(state, { type: "SAVE_ENTRY", date: "2026-01-05", summary: "a".repeat(500), skills: "" });
+    expect(fits.entries[0].summary).toHaveLength(500);
+    expect(reduceDemo(state, { type: "SAVE_ENTRY", date: "2026-01-05", summary: "a".repeat(501), skills: "" })).toBe(state);
+    // Surrounding spaces are trimmed before counting.
+    expect(reduceDemo(state, { type: "SAVE_ENTRY", date: "2026-01-05", summary: `  ${"a".repeat(500)}  `, skills: "" }).entries[0].summary).toHaveLength(500);
+  });
+});

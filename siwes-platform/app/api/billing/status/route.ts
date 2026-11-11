@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { refreshPayment } from "@/lib/billing";
-import { caller, fail } from "@/lib/server";
+import { refreshPayment } from "../../../../lib/billing";
+import { caller, fail } from "../../../../lib/server";
 
 export async function GET(req: NextRequest) {
   const user = await caller(req);

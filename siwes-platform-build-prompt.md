@@ -74,6 +74,8 @@ Keep the existing server/database/private-storage stack. Platform admin approves
 
 ## Architecture and security requirements
 
+Backend decision, 19 October 2026: implement Prembly CAC lookup in the later backend phase according to [siwit-prembly-kyb-backend-plan.md](siwit-prembly-kyb-backend-plan.md). Basic is the default; Advanced requires justified escalation. Keep the key server-side, validate entity matches/status independently of request success, scope private evidence, bind checks to the application revision and prevent duplicate billable submissions. Admin approval still requires representative/site evidence. Test inactive/mismatched entities, errors, stale responses and denied privilege escalation. Do not invent prices, label mocks as live checks or make paid calls without authorised access/spending. Retain the presentation phase's fictional-state boundary.
+
 Use the existing stack for the later backend. Model institution, business, branch, supervisor and training-assignment scope explicitly. Enforce authorisation in server routes and database policy rather than trusting a browser role. Keep service credentials on the server and restrict each named supervisor to assigned students at the branch. Validate inputs, rate-limit OTP and upload paths, and use idempotency for billing and imports. Add accessible labels, keyboard navigation and a low-bandwidth experience.
 
 ## Delivery and verification

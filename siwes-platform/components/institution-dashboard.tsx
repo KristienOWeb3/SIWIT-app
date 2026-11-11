@@ -13,16 +13,27 @@ import {
   checkInstitutionEntitlementAccess,
   addRosterStudent,
   deactivateRosterStudent,
+  resendStudentInvitation,
+  correctRosterStudentIdentity,
   inviteInstitutionStaff,
   removeInstitutionStaff,
+  submitInstitutionalReview,
   postInstitutionAnnouncement,
   recordInstitutionVisit,
   draftInstitutionTemplate,
   publishInstitutionTemplate,
+  assignInstitutionTemplate,
   renewInstitutionEntitlement,
   transferOwnership,
   addInstitutionDepartment,
+  type StudentRosterRecord,
+  type StudentIdentityCorrection,
+  type InstitutionalReviewRecord,
 } from "@/lib/account-contract";
+import { loadSession, getUserMemberships, type ResolvedMembership } from "@/lib/demo-auth";
+import { initialDemoState } from "@/lib/demo";
+import LogbookDocument from "../app/logbook-document";
+import type { TemplateDefinition } from "@/lib/template-registry";
 
 export type InstitutionTab =
   | "overview"
@@ -128,6 +139,8 @@ function Icon({ name, size = 18 }: { name: string; size?: number }) {
 export default function InstitutionDashboard() {
   const [contractState, setContractState] = useState<AccountContractState | null>(null);
   const [activePersonaEmail, setActivePersonaEmail] = useState("school@example.test");
+  const [activeSessionEmail, setActiveSessionEmail] = useState("");
+  const [activeOrgId, setActiveOrgId] = useState("");
   const [currentTab, setCurrentTab] = useState<InstitutionTab>("overview");
   const [feedback, setFeedback] = useState<{ type: "success" | "error" | "info"; msg: string } | null>(null);
 
@@ -139,10 +152,21 @@ export default function InstitutionDashboard() {
   const [inviteDept, setInviteDept] = useState("Computer Engineering");
 
   // Roster student addition
+  const [studentFullName, setStudentFullName] = useState("");
   const [studentEmail, setStudentEmail] = useState("");
   const [studentMatric, setStudentMatric] = useState("");
   const [studentDept, setStudentDept] = useState("Computer Engineering");
   const [studentSession, setStudentSession] = useState("2026/2027");
+  const [studentCourse, setStudentCourse] = useState("");
+
+  // Student Identity Correction Modal
+  const [correctionStudent, setCorrectionStudent] = useState<StudentRosterRecord | null>(null);
+  const [editFullName, setEditFullName] = useState("");
+  const [editMatric, setEditMatric] = useState("");
+  const [editEmail, setEditEmail] = useState("");
+  const [editCourse, setEditCourse] = useState("");
+  const [editReason, setEditReason] = useState("");
+  const [correctionError, setCorrectionError] = useState("");
 
   // Department creation
   const [newDeptName, setNewDeptName] = useState("");
@@ -162,25 +186,62 @@ export default function InstitutionDashboard() {
 
   // Template editor
   const [draftTitle, setDraftTitle] = useState("Caritas University SIWES Logbook (2026 Revision)");
+  const [previewingTemplate, setPreviewingTemplate] = useState<TemplateDefinition | null>(null);
 
   // Ownership transfer
   const [transferEmail, setTransferEmail] = useState("");
   const [transferRetain, setTransferRetain] = useState(true);
 
-  // Academic reviewer final sign-off
-  const [finalReportApproved, setFinalReportApproved] = useState(false);
+  // Academic reviewer institutional review state
+  const [selectedReviewStudentEmail, setSelectedReviewStudentEmail] = useState<string>("");
+  const [reviewDecision, setReviewDecision] = useState<"approved" | "needs_changes">("approved");
+  const [reviewRemarks, setReviewRemarks] = useState("");
+  const [reviewPeriod, setReviewPeriod] = useState("Final Institutional Assessment");
+  const [reviewError, setReviewError] = useState("");
   const [reviewerComment, setReviewerComment] = useState("");
+  const [finalReportApproved, setFinalReportApproved] = useState(false);
 
   useEffect(() => {
-    setContractState(loadContractState());
+    const loaded = loadContractState();
+    setContractState(loaded);
+    const session = loadSession();
+    if (session?.email) {
+      setActiveSessionEmail(session.email);
+      if (session.orgId) {
+        setActiveOrgId(session.orgId);
+      }
+    }
   }, []);
 
-  const persona = useMemo(() => {
+  const userMemberships = useMemo(() => {
+    const currentEmail = activeSessionEmail || activePersonaEmail;
+    if (!contractState) return [];
+    return getUserMemberships(currentEmail, contractState).filter(
+      (m) => m.organizationType === "institution"
+    );
+  }, [activeSessionEmail, activePersonaEmail, contractState]);
+
+  const persona: StaffPersona = useMemo(() => {
+    const currentEmail = activeSessionEmail || activePersonaEmail;
+    if (userMemberships.length > 0) {
+      const mem = activeOrgId
+        ? userMemberships.find((m) => m.organizationId === activeOrgId) ?? userMemberships[0]
+        : userMemberships[0];
+      return {
+        email: currentEmail,
+        name: mem.roleLabel ? `${mem.roleLabel} (${currentEmail})` : currentEmail,
+        role: mem.role,
+        label: `${mem.organizationName} (${ROLE_LABELS[mem.role] ?? mem.role})`,
+        orgId: mem.organizationId,
+        department: typeof mem.scope?.department === "string" ? mem.scope.department : undefined,
+      };
+    }
+
     return (
       INSTITUTION_PERSONAS.find((p) => p.email.toLowerCase() === activePersonaEmail.toLowerCase()) ??
       INSTITUTION_PERSONAS[0]
     );
-  }, [activePersonaEmail]);
+  }, [activeSessionEmail, activePersonaEmail, activeOrgId, userMemberships]);
 
   const activeOrg = useMemo(() => {
     if (!contractState) return null;
@@ -259,6 +320,10 @@ export default function InstitutionDashboard() {
     (m) => m.organizationId === activeOrg.id && m.active && m.roles.some((r) => r !== "student")
   );
 
+  const pendingStaffInvitations = (contractState.invitations ?? []).filter(
+    (i) => i.organizationId === activeOrg.id && i.status === "pending"
+  );
+
   const orgRoster = contractState.rosterRecords.filter((r) => r.institutionId === activeOrg.id);
   const eligibleRoster = orgRoster.filter((r) => r.status === "eligible");
   const claimedRoster = orgRoster.filter((r) => r.status === "claimed");
@@ -271,13 +336,29 @@ export default function InstitutionDashboard() {
     (v) => v.institutionId === activeOrg.id
   );
 
-  const orgTemplates = contractState.templates.filter((t) => t.institutionId === activeOrg.id);
+  const orgTemplates = contractState.templates.filter(
+    (t) => t.institutionId === activeOrg.id || t.id === activeOrg.assignedTemplateId
+  );
 
   const departmentStudents = orgRoster.filter((r) => {
     if (isOwner) return true;
     if (persona.department) return r.department.toLowerCase() === persona.department.toLowerCase();
     return true;
   });
+
+  const currentReviewStudentEmail =
+    selectedReviewStudentEmail || departmentStudents[0]?.email || "";
+  const currentReviewStudent = departmentStudents.find(
+    (s) => s.email.toLowerCase() === currentReviewStudentEmail.toLowerCase()
+  ) ?? departmentStudents[0];
+  const isSelfReview =
+    Boolean(currentReviewStudentEmail) &&
+    persona.email.trim().toLowerCase() === currentReviewStudentEmail.trim().toLowerCase();
+  const currentStudentReviews = (contractState.institutionalReviews ?? []).filter(
+    (r) =>
+      r.institutionId === activeOrg.id &&
+      r.studentEmail.toLowerCase() === currentReviewStudentEmail.toLowerCase()
+  );
 
   const studentEntries = contractState.dailyEntries.filter((e) =>
     departmentStudents.some((s) => s.email.toLowerCase() === e.studentEmail.toLowerCase())
@@ -339,10 +420,34 @@ export default function InstitutionDashboard() {
     }
   };
 
+  const handleRevokeInvitation = (invId: string) => {
+    if (!contractState || !activeOrg) return;
+    const nextState: AccountContractState = {
+      ...contractState,
+      invitations: contractState.invitations.map((i) =>
+        i.id === invId ? { ...i, status: "revoked" as const } : i
+      ),
+      auditLogs: [
+        {
+          id: `audit-${Date.now()}`,
+          actorEmail: persona.email,
+          action: "REVOKE_STAFF_INVITATION",
+          details: { invitationId: invId, orgId: activeOrg.id },
+          timestamp: new Date().toISOString(),
+        },
+        ...contractState.auditLogs,
+      ],
+    };
+    setContractState(nextState);
+    saveContractState(nextState);
+    setFeedback({ type: "info", msg: "Staff invitation revoked." });
+  };
+
   const handleAddStudent = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!studentEmail || !studentMatric) {
-      setFeedback({ type: "error", msg: "Provide student email and matriculation number." });
+    if (!contractState || !activeOrg) return;
+    if (!studentFullName.trim() || !studentEmail.trim() || !studentMatric.trim()) {
+      setFeedback({ type: "error", msg: "Full name, email, and registration number are required." });
       return;
     }
 
@@ -350,10 +455,12 @@ export default function InstitutionDashboard() {
       persona.email,
       activeOrg.id,
       {
-        email: studentEmail,
-        matricNumber: studentMatric,
-        department: studentDept,
-        session: studentSession,
+        fullName: studentFullName.trim(),
+        email: studentEmail.trim(),
+        matricNumber: studentMatric.trim(),
+        department: studentDept.trim(),
+        session: studentSession.trim(),
+        course: studentCourse.trim() || undefined,
       },
       contractState
     );
@@ -361,14 +468,133 @@ export default function InstitutionDashboard() {
     if (res.ok) {
       setContractState(res.state);
       saveContractState(res.state);
+      setStudentFullName("");
       setStudentEmail("");
       setStudentMatric("");
+      setStudentCourse("");
       setFeedback({
         type: "success",
-        msg: `Eligible student record provisioned for ${studentMatric}. Student may now claim via email OTP.`,
+        msg: `Added student ${studentFullName.trim()} (${studentMatric.trim().toUpperCase()}) to roster. Invitation sent.`,
       });
     } else {
       setFeedback({ type: "error", msg: res.error ?? "Failed to add student to roster." });
+    }
+  };
+
+  const handleResendInvitation = (recordId: string) => {
+    if (!contractState || !activeOrg) return;
+    const res = resendStudentInvitation(persona.email, activeOrg.id, recordId, contractState);
+    if (res.ok) {
+      setContractState(res.state);
+      saveContractState(res.state);
+      setFeedback({
+        type: "success",
+        msg: "Student invitation resent successfully.",
+      });
+    } else {
+      setFeedback({ type: "error", msg: res.error ?? "Failed to resend invitation." });
+    }
+  };
+
+  const handleOpenCorrection = (student: StudentRosterRecord) => {
+    setCorrectionStudent(student);
+    setEditFullName(student.fullName ?? "");
+    setEditMatric(student.matricNumber ?? "");
+    setEditEmail(student.email ?? "");
+    setEditCourse(student.course ?? student.department ?? "");
+    setEditReason("");
+    setCorrectionError("");
+  };
+
+  const handleSaveCorrection = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!contractState || !activeOrg || !correctionStudent) return;
+    if (!editReason.trim()) {
+      setCorrectionError("A mandatory justification reason is required for identity corrections.");
+      return;
+    }
+
+    const updates: { fullName?: string; matricNumber?: string; email?: string; course?: string } = {};
+    if (editFullName.trim() && editFullName.trim() !== correctionStudent.fullName) {
+      updates.fullName = editFullName.trim();
+    }
+    if (editMatric.trim() && editMatric.trim().toUpperCase() !== correctionStudent.matricNumber) {
+      updates.matricNumber = editMatric.trim().toUpperCase();
+    }
+    if (editEmail.trim() && editEmail.trim().toLowerCase() !== correctionStudent.email.toLowerCase()) {
+      updates.email = editEmail.trim().toLowerCase();
+    }
+    if (editCourse.trim() && editCourse.trim() !== correctionStudent.course) {
+      updates.course = editCourse.trim();
+    }
+
+    if (Object.keys(updates).length === 0) {
+      setCorrectionError("No fields were modified.");
+      return;
+    }
+
+    const res = correctRosterStudentIdentity(
+      persona.email,
+      activeOrg.id,
+      correctionStudent.id ?? correctionStudent.email,
+      updates,
+      editReason.trim(),
+      contractState
+    );
+
+    if (res.ok) {
+      setContractState(res.state);
+      saveContractState(res.state);
+      setFeedback({
+        type: "success",
+        msg: `Audited identity correction saved for ${correctionStudent.matricNumber}. Reason logged in audit history.`,
+      });
+      setCorrectionStudent(null);
+      setEditReason("");
+      setCorrectionError("");
+    } else {
+      setCorrectionError(res.error ?? "Failed to save identity correction.");
+    }
+  };
+
+  const handleSubmitReview = (e: React.FormEvent) => {
+    e.preventDefault();
+    const targetEmail = selectedReviewStudentEmail || currentReviewStudentEmail;
+    if (!contractState || !activeOrg || !targetEmail) return;
+
+    if (!reviewRemarks.trim()) {
+      setReviewError("Review remarks are mandatory.");
+      return;
+    }
+
+    if (persona.email.trim().toLowerCase() === targetEmail.trim().toLowerCase()) {
+      setReviewError("Self-review is prohibited. An institutional reviewer cannot grade their own student record.");
+      return;
+    }
+
+    const res = submitInstitutionalReview(
+      persona.email,
+      activeOrg.id,
+      targetEmail,
+      reviewPeriod.trim() || "Final Institutional Assessment",
+      1,
+      reviewDecision,
+      reviewRemarks.trim(),
+      contractState
+    );
+
+    if (res.ok) {
+      setContractState(res.state);
+      saveContractState(res.state);
+      setReviewRemarks("");
+      setReviewError("");
+      setFeedback({
+        type: "success",
+        msg: `Institutional review (${reviewDecision.toUpperCase()}) recorded and persisted for ${targetEmail}.`,
+      });
+    } else {
+      setReviewError(res.error ?? "Failed to submit institutional review.");
+      setFeedback({ type: "error", msg: res.error ?? "Failed to submit institutional review." });
     }
   };
 
@@ -501,6 +727,20 @@ export default function InstitutionDashboard() {
       });
     } else {
       setFeedback({ type: "error", msg: res.error ?? "Failed to publish template." });
+    }
+  };
+
+  const handleAssignTemplate = (templateId: string) => {
+    const res = assignInstitutionTemplate(persona.email, activeOrg.id, templateId, contractState);
+    if (res.ok) {
+      setContractState(res.state);
+      saveContractState(res.state);
+      setFeedback({
+        type: "success",
+        msg: `Template ${templateId} is now set as the active default for ${activeOrg.name}.`,
+      });
+    } else {
+      setFeedback({ type: "error", msg: res.error ?? "Failed to assign template." });
     }
   };
 
@@ -923,55 +1163,96 @@ export default function InstitutionDashboard() {
           {/* TAB 2: STAFF MANAGEMENT */}
           {currentTab === "staff" && (
             <div className="content-grid">
-              <section className="panel">
-                <span className="eyebrow">
-                  {isOwner ? "INSTITUTION OWNER DELEGATION" : "STAFF ACCESS MANAGER SCOPE"}
-                </span>
-                <h2>Active Institutional Staff</h2>
-                <p style={{ fontSize: "13px", color: "#4f656b" }}>
-                  {isOwner
-                    ? "Invite staff with specific operational roles, appoint Staff Access Managers, and govern organizational access. Owners cannot remove themselves or the last active owner."
-                    : `Staff Access Manager for ${persona.department ?? "assigned scope"}. You can invite and remove ordinary staff within your department. You cannot remove owners, peer access managers, or yourself.`}
-                </p>
+              <div className="stack">
+                <section className="panel">
+                  <span className="eyebrow">
+                    {isOwner ? "INSTITUTION OWNER DELEGATION" : "STAFF ACCESS MANAGER SCOPE"}
+                  </span>
+                  <h2>Active Institutional Staff ({staffMemberships.length})</h2>
+                  <p style={{ fontSize: "13px", color: "#4f656b" }}>
+                    {isOwner
+                      ? "Invite staff with specific operational roles, appoint Staff Access Managers, and govern organizational access. Owners cannot remove themselves or the last active owner."
+                      : `Staff Access Manager for ${persona.department ?? "assigned scope"}. You can invite and remove ordinary staff within your department. You cannot remove owners, peer access managers, or yourself.`}
+                  </p>
 
-                <div className="record-list" style={{ marginTop: "20px" }}>
-                  {staffMemberships.map((m) => {
-                    const isProtected =
-                      m.userEmail.toLowerCase() === activeOrg.ownerEmail.toLowerCase() ||
-                      m.roles.includes("staff_access_manager");
-                    const isSelf = m.userEmail.toLowerCase() === persona.email.toLowerCase();
+                  <div className="record-list" style={{ marginTop: "20px" }}>
+                    {staffMemberships.map((m) => {
+                      const isProtected =
+                        m.userEmail.toLowerCase() === activeOrg.ownerEmail.toLowerCase() ||
+                        m.roles.includes("staff_access_manager");
+                      const isSelf = m.userEmail.toLowerCase() === persona.email.toLowerCase();
 
-                    return (
-                      <div key={m.id} className="record">
+                      return (
+                        <div key={m.id} className="record">
+                          <div>
+                            <strong>{m.userName || m.userEmail}</strong>
+                            <p style={{ margin: "3px 0", color: "#4d646b" }}>{m.userEmail}</p>
+                            <small style={{ color: "#2d5e6b" }}>
+                              Roles: {m.roles.map((r) => ROLE_LABELS[r]).join(", ")} &bull; Scope:{" "}
+                              {m.department ?? "All Institution"}
+                            </small>
+                          </div>
+
+                          <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+                            {isSelf && <span className="badge neutral">You</span>}
+                            {isProtected && !isSelf && <span className="badge waiting">Protected</span>}
+
+                            {/* Revoke button */}
+                            {!isSelf && (
+                              <button
+                                className="button outline"
+                                style={{ color: "#8a2424", borderColor: "#c29b9b" }}
+                                onClick={() => handleRemoveStaff(m.userEmail, m.roles[0])}
+                              >
+                                Revoke Staff
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </section>
+
+                <section className="panel">
+                  <span className="eyebrow">PENDING INVITATIONS</span>
+                  <h2>Pending Staff Invitations ({pendingStaffInvitations.length})</h2>
+                  <p style={{ fontSize: "13px", color: "#4f656b" }}>
+                    Staff invited to join the institution who have not yet claimed their account invitation token.
+                  </p>
+
+                  <div className="record-list" style={{ marginTop: "16px" }}>
+                    {pendingStaffInvitations.map((i) => (
+                      <div key={i.id} className="record">
                         <div>
-                          <strong>{m.userName || m.userEmail}</strong>
-                          <p style={{ margin: "3px 0", color: "#4d646b" }}>{m.userEmail}</p>
+                          <strong>{i.recipientName || i.recipientEmail}</strong>
+                          <p style={{ margin: "2px 0", color: "#4d646b", fontSize: "12px" }}>{i.recipientEmail}</p>
                           <small style={{ color: "#2d5e6b" }}>
-                            Roles: {m.roles.map((r) => ROLE_LABELS[r]).join(", ")} &bull; Scope:{" "}
-                            {m.department ?? "All Institution"}
+                            Role: {ROLE_LABELS[i.role] ?? i.role} &bull; Scope: {(i.scope as any)?.department ?? "All Institution"}
                           </small>
+                          <div style={{ marginTop: "3px", fontSize: "11px", color: "#72878d" }}>
+                            Expires: {i.expiresAt.slice(0, 10)}
+                          </div>
                         </div>
 
                         <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
-                          {isSelf && <span className="badge neutral">You</span>}
-                          {isProtected && !isSelf && <span className="badge waiting">Protected</span>}
-
-                          {/* Revoke button */}
-                          {!isSelf && (
-                            <button
-                              className="button outline"
-                              style={{ color: "#8a2424", borderColor: "#c29b9b" }}
-                              onClick={() => handleRemoveStaff(m.userEmail, m.roles[0])}
-                            >
-                              Revoke Staff
-                            </button>
-                          )}
+                          <span className="badge waiting">Pending</span>
+                          <button
+                            className="button outline"
+                            style={{ color: "#8a2424", borderColor: "#c29b9b", minHeight: "32px", fontSize: "12px" }}
+                            onClick={() => handleRevokeInvitation(i.id)}
+                          >
+                            Revoke
+                          </button>
                         </div>
                       </div>
-                    );
-                  })}
-                </div>
-              </section>
+                    ))}
+                    {pendingStaffInvitations.length === 0 && (
+                      <p className="hint">No pending staff invitations.</p>
+                    )}
+                  </div>
+                </section>
+              </div>
 
               {/* Staff Invitation Panel */}
               <section className="panel">
@@ -1062,38 +1343,78 @@ export default function InstitutionDashboard() {
                 <span className="eyebrow">ENROLLMENT ROSTER</span>
                 <h2>Eligible Students List ({orgRoster.length})</h2>
                 <p style={{ fontSize: "13px", color: "#4f656b" }}>
-                  Students added by the Roster Manager become eligible to claim their accounts using their verified email and registration number.
+                  Students provisioned on the roster claim their account using verified identity data. School managers maintain authoritative student identity.
                 </p>
 
                 <div className="record-list" style={{ marginTop: "18px" }}>
-                  {orgRoster.map((r) => (
-                    <div key={r.email} className="record">
-                      <div>
-                        <strong>{r.matricNumber}</strong> &mdash; <span>{r.email}</span>
-                        <p style={{ margin: "2px 0", color: "#546a70", fontSize: "12px" }}>
-                          Department: {r.department} &bull; Session: {r.session}
-                        </p>
-                        <small>
-                          Status:{" "}
-                          <span
-                            className={`badge ${r.status === "claimed" ? "success" : r.status === "eligible" ? "waiting" : "alert"}`}
-                          >
-                            {r.status}
-                          </span>
-                        </small>
-                      </div>
+                  {orgRoster.map((r) => {
+                    const invStatus = r.invitationStatus ?? (r.status === "claimed" ? "claimed" : "sent");
+                    return (
+                      <div key={r.id || r.email} className="record" style={{ flexDirection: "column", alignItems: "stretch", gap: "10px" }}>
+                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "12px", flexWrap: "wrap" }}>
+                          <div>
+                            <strong style={{ fontSize: "15px" }}>{r.fullName || r.matricNumber}</strong>
+                            <p style={{ margin: "2px 0", color: "#364e54", fontSize: "13px" }}>
+                              <strong>{r.matricNumber}</strong> &bull; {r.email}
+                            </p>
+                            <p style={{ margin: "2px 0", color: "#546a70", fontSize: "12px" }}>
+                              Dept: {r.department} {r.course && `(${r.course})`} &bull; Session: {r.session}
+                            </p>
+                            <div style={{ display: "flex", gap: "6px", marginTop: "6px", alignItems: "center", flexWrap: "wrap" }}>
+                              <span
+                                className={`badge ${r.status === "claimed" ? "success" : r.status === "eligible" ? "waiting" : "alert"}`}
+                              >
+                                {r.status}
+                              </span>
+                              <span
+                                className={`badge ${invStatus === "claimed" ? "success" : invStatus === "failed" ? "alert" : "neutral"}`}
+                              >
+                                Invitation: {invStatus}
+                              </span>
+                              {r.corrections && r.corrections.length > 0 && (
+                                <span className="badge neutral" title={`${r.corrections.length} audited correction(s)`}>
+                                  {r.corrections.length} correction(s)
+                                </span>
+                              )}
+                            </div>
+                          </div>
 
-                      {r.status !== "deactivated" && (
-                        <button
-                          className="button outline"
-                          style={{ color: "#8a2424", borderColor: "#c29b9b", minHeight: "34px" }}
-                          onClick={() => handleDeactivateStudent(r.email)}
-                        >
-                          Deactivate
-                        </button>
-                      )}
-                    </div>
-                  ))}
+                          <div style={{ display: "flex", flexWrap: "wrap", gap: "6px", justifyContent: "flex-end" }}>
+                            <button
+                              type="button"
+                              className="button outline"
+                              style={{ minHeight: "32px", fontSize: "12px", padding: "6px 10px" }}
+                              onClick={() => handleOpenCorrection(r)}
+                            >
+                              Correct Identity
+                            </button>
+
+                            {r.status === "eligible" && (
+                              <button
+                                type="button"
+                                className="button outline"
+                                style={{ minHeight: "32px", fontSize: "12px", padding: "6px 10px" }}
+                                onClick={() => handleResendInvitation(r.id || r.email)}
+                              >
+                                Resend Invite
+                              </button>
+                            )}
+
+                            {r.status !== "deactivated" && (
+                              <button
+                                type="button"
+                                className="button outline"
+                                style={{ color: "#8a2424", borderColor: "#c29b9b", minHeight: "32px", fontSize: "12px", padding: "6px 10px" }}
+                                onClick={() => handleDeactivateStudent(r.email)}
+                              >
+                                Deactivate
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
                   {orgRoster.length === 0 && <p className="hint">No student records provisioned yet.</p>}
                 </div>
               </section>
@@ -1108,6 +1429,17 @@ export default function InstitutionDashboard() {
                   </div>
                 ) : (
                   <form onSubmit={handleAddStudent} className="form-block">
+                    <label>
+                      Student Full Name:
+                      <input
+                        type="text"
+                        placeholder="e.g. Amara Okafor"
+                        value={studentFullName}
+                        onChange={(e) => setStudentFullName(e.target.value)}
+                        required
+                      />
+                    </label>
+
                     <label>
                       Student Email:
                       <input
@@ -1142,6 +1474,16 @@ export default function InstitutionDashboard() {
                           </option>
                         ))}
                       </select>
+                    </label>
+
+                    <label>
+                      Course of Study:
+                      <input
+                        type="text"
+                        placeholder="e.g. B.Eng Computer Engineering"
+                        value={studentCourse}
+                        onChange={(e) => setStudentCourse(e.target.value)}
+                      />
                     </label>
 
                     <label>
@@ -1183,7 +1525,7 @@ export default function InstitutionDashboard() {
                     <span className="eyebrow">ACADEMIC SUPERVISION</span>
                     <h2>Department Student Work Progress</h2>
                     <p style={{ fontSize: "13px", color: "#4f656b" }}>
-                      Showing students scoped to {persona.department ?? "all departments"}. Reviewers evaluate progress, handle concerns, and provide final report sign-offs.
+                      Showing students scoped to {persona.department ?? "all departments"}. Reviewers evaluate progress, handle concerns, and submit institutional reviews.
                     </p>
 
                     <div className="record-list" style={{ marginTop: "18px" }}>
@@ -1194,33 +1536,48 @@ export default function InstitutionDashboard() {
                         const sSignOffs = contractState.signOffs.filter(
                           (so) => so.studentEmail.toLowerCase() === s.email.toLowerCase()
                         );
+                        const isSelected = (currentReviewStudentEmail || "").toLowerCase() === s.email.toLowerCase();
 
                         return (
-                          <div key={s.email} className="record" style={{ background: "#f8faf8", padding: "16px", borderRadius: "14px" }}>
+                          <div
+                            key={s.email}
+                            className="record"
+                            style={{
+                              background: isSelected ? "#eef6f6" : "#f8faf8",
+                              border: isSelected ? "2px solid #28646b" : "1px solid #e2ebe8",
+                              padding: "16px",
+                              borderRadius: "14px",
+                              cursor: "pointer",
+                            }}
+                            onClick={() => setSelectedReviewStudentEmail(s.email)}
+                          >
                             <div>
-                              <strong>{s.email}</strong> &mdash; <small>{s.matricNumber}</small>
+                              <strong>{s.fullName || s.matricNumber}</strong> &mdash; <small>{s.matricNumber}</small>
+                              <p style={{ margin: "2px 0", color: "#3e565c", fontSize: "12px" }}>{s.email}</p>
                               <div style={{ fontSize: "12px", color: "#4e676e", margin: "6px 0" }}>
                                 Total Daily Entries: <strong>{sEntries.length}</strong> &bull; Weekly Sign-offs:{" "}
                                 <strong>{sSignOffs.length}</strong>
                               </div>
                               <div className="chips">
                                 <span>Dept: {s.department}</span>
-                                <span style={{ color: "#1f5844", background: "#dbeef1" }}>
-                                  Placement: Lagoon Systems (Ikeja)
-                                </span>
+                                {s.course && <span>{s.course}</span>}
                               </div>
                             </div>
 
                             <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
                               <button
-                                className="button dark"
-                                style={{ minHeight: "36px", fontSize: "12px" }}
-                                onClick={() => {
+                                type="button"
+                                className="button outline"
+                                style={{ minHeight: "32px", fontSize: "12px" }}
+                                onClick={(e) => {
+                                  e.stopPropagation();
                                   alert(
-                                    `Student Logbook View for ${s.email}:\n\n` +
-                                      sEntries
-                                        .map((e) => `[${e.date}] (v${e.version}, ${e.status}): ${e.summary} | Skills: ${e.skills}`)
-                                        .join("\n\n")
+                                    `Student Logbook View for ${s.fullName || s.email} (${s.matricNumber}):\n\n` +
+                                      (sEntries.length === 0
+                                        ? "No daily entries recorded yet."
+                                        : sEntries
+                                            .map((entry) => `[${entry.date}] (v${entry.version}, ${entry.status}): ${entry.summary} | Skills: ${entry.skills}`)
+                                            .join("\n\n"))
                                   );
                                 }}
                               >
@@ -1230,62 +1587,115 @@ export default function InstitutionDashboard() {
                           </div>
                         );
                       })}
+                      {departmentStudents.length === 0 && (
+                        <p className="hint">No students registered in this academic scope.</p>
+                      )}
                     </div>
                   </section>
 
-                  {/* Final Report & End of IT Sign-off */}
+                  {/* Institutional Review Sign-Off & Form */}
                   <section className="panel">
-                    <span className="eyebrow">FINAL REPORT SIGN-OFF</span>
-                    <h2>Institutional Report Assessment</h2>
+                    <span className="eyebrow">INSTITUTIONAL ASSESSMENT</span>
+                    <h2>Submit Academic Review</h2>
                     <p style={{ fontSize: "13px", color: "#4f656b" }}>
-                      Institutional reviewers provide the official university assessment upon student completion of industrial training.
+                      Institutional reviewers evaluate academic rigor and university reporting. Self-review is strictly prohibited.
                     </p>
 
-                    <div style={{ marginTop: "16px" }}>
-                      <label style={{ display: "block", fontSize: "12px", fontWeight: 700, marginBottom: "6px" }}>
-                        Reviewer Academic Remarks &amp; Grade Recommendation:
-                      </label>
-                      <textarea
-                        rows={4}
-                        placeholder="The student's logbook demonstrates rigorous practical experience in distributed systems, networking, and IT security. All weekly reviews confirmed..."
-                        value={reviewerComment}
-                        onChange={(e) => setReviewerComment(e.target.value)}
-                        style={{
-                          width: "100%",
-                          padding: "10px",
-                          borderRadius: "8px",
-                          border: "1px solid #b5c7cb",
-                          fontSize: "13px",
-                        }}
-                      />
-
-                      <div style={{ display: "flex", gap: "10px", marginTop: "14px", alignItems: "center" }}>
-                        <button
-                          type="button"
-                          className={`button ${finalReportApproved ? "outline" : "dark"}`}
-                          onClick={() => {
-                            setFinalReportApproved(true);
-                            setFeedback({
-                              type: "success",
-                              msg: "Institutional final report signed and approved for Amara Okafor.",
-                            });
-                          }}
-                        >
-                          {finalReportApproved ? "Sign-off Recorded" : "Approve Final Report Sign-off"}
-                        </button>
+                    {reviewError && (
+                      <div className="notice alert" style={{ marginTop: "14px" }}>
+                        <span>{reviewError}</span>
                       </div>
+                    )}
 
-                      <div
-                        style={{
-                          background: "#eaf1f2",
-                          padding: "12px",
-                          borderRadius: "10px",
-                          marginTop: "16px",
-                          fontSize: "11px",
-                          color: "#465f65",
-                        }}
+                    {isSelfReview && (
+                      <div className="notice alert" style={{ marginTop: "14px" }}>
+                        Self-review is prohibited. An institutional reviewer cannot grade their own student record.
+                      </div>
+                    )}
+
+                    <form onSubmit={handleSubmitReview} className="form-block" style={{ marginTop: "16px" }}>
+                      <label>
+                        Selected Student:
+                        <select
+                          value={currentReviewStudentEmail}
+                          onChange={(e) => setSelectedReviewStudentEmail(e.target.value)}
+                        >
+                          {departmentStudents.map((s) => (
+                            <option key={s.email} value={s.email}>
+                              {s.fullName ? `${s.fullName} (${s.matricNumber})` : s.email}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+
+                      <label>
+                        Review Period / Scope:
+                        <input
+                          type="text"
+                          value={reviewPeriod}
+                          onChange={(e) => setReviewPeriod(e.target.value)}
+                          placeholder="e.g. Final Institutional Assessment"
+                          required
+                        />
+                      </label>
+
+                      <label>
+                        Review Decision:
+                        <select
+                          value={reviewDecision}
+                          onChange={(e) => setReviewDecision(e.target.value as "approved" | "needs_changes")}
+                        >
+                          <option value="approved">Approved &mdash; Satisfactory Technical Performance</option>
+                          <option value="needs_changes">Needs Changes &mdash; Deficiencies Noted</option>
+                        </select>
+                      </label>
+
+                      <label>
+                        Reviewer Academic Remarks &amp; Grade Evaluation:
+                        <textarea
+                          rows={4}
+                          placeholder="The student's logbook demonstrates rigorous practical experience in distributed systems, networking, and IT security. All weekly reviews confirmed..."
+                          value={reviewRemarks}
+                          onChange={(e) => setReviewRemarks(e.target.value)}
+                          required
+                        />
+                      </label>
+
+                      <button
+                        type="submit"
+                        className="button dark"
+                        disabled={isSelfReview || !currentReviewStudentEmail}
+                        style={{ marginTop: "8px" }}
                       >
-                        <strong>Compliance Note:</strong> Institution reviewers evaluate academic compliance and university reporting. Workplace attendance confirmation and daily task verification are the exclusive responsibility of workplace supervisors.
+                        Submit Institutional Review
+                      </button>
+                    </form>
+
+                    {/* Previous Institutional Reviews */}
+                    <div style={{ marginTop: "24px", paddingTop: "18px", borderTop: "1px solid #dfe9e7" }}>
+                      <span className="eyebrow">PERSISTENT REVIEWS ({currentStudentReviews.length})</span>
+                      <div className="record-list" style={{ marginTop: "12px" }}>
+                        {currentStudentReviews.map((rev) => (
+                          <div key={rev.id} className="record" style={{ background: "#f8fbf9", padding: "12px" }}>
+                            <div>
+                              <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                                <strong>{rev.period}</strong>
+                                <span className={`badge ${rev.decision === "approved" ? "success" : "alert"}`}>
+                                  {rev.decision.toUpperCase()}
+                                </span>
+                              </div>
+                              <p style={{ margin: "4px 0", color: "#364e54", fontSize: "13px" }}>
+                                <em>&ldquo;{rev.remarks}&rdquo;</em>
+                              </p>
+                              <small style={{ color: "#2d5e68" }}>
+                                Evaluated by {rev.reviewerName} ({rev.reviewerEmail}) on {rev.reviewedAt.slice(0, 10)}
+                              </small>
+                            </div>
+                          </div>
+                        ))}
+                        {currentStudentReviews.length === 0 && (
+                          <p className="hint">No institutional reviews recorded for this student yet.</p>
+                        )}
                       </div>
                     </div>
                   </section>
@@ -1496,10 +1906,10 @@ export default function InstitutionDashboard() {
             <div className="dash-grid">
               <section className="panel">
                 <span className="eyebrow">LOGBOOK TEMPLATE</span>
-                <h2>Caritas Standard &amp; Custom Layouts</h2>
+                <h2>{activeOrg.name} Standard &amp; Custom Layouts</h2>
                 <p style={{ fontSize: "13px", color: "#4f656b" }}>
                   {isOwner
-                    ? "Preview approved templates and publish official standards for student logbook generation. Publishing is strictly restricted to Institution Owners."
+                    ? "Preview approved templates, publish official standards, and assign the active default logbook for student logbook generation."
                     : "Template Editors can draft and preview custom blank forms. Publishing approved templates requires Institution Owner sign-off."}
                 </p>
 
@@ -1507,24 +1917,44 @@ export default function InstitutionDashboard() {
                   {orgTemplates.map((tmpl) => (
                     <div key={tmpl.id} className="record" style={{ background: "#f8faf8", padding: "16px", borderRadius: "14px" }}>
                       <div>
-                        <strong>
-                          Caritas University SIWES Logbook (v{tmpl.version})
-                        </strong>
+                        <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                          <strong>
+                            {tmpl.name || "SIWES Logbook"} (v{tmpl.version})
+                          </strong>
+                          {tmpl.id === activeOrg.assignedTemplateId && (
+                            <span className="badge success" style={{ fontSize: "11px" }}>
+                              ★ Assigned Default
+                            </span>
+                          )}
+                        </div>
                         <p style={{ margin: "4px 0", color: "#546a70", fontSize: "12px" }}>
-                          Sections: Student Particulars, Weekly Entries &amp; Sign-offs, Supervisor Questions, Supervisory Visits, ITF Certification.
+                          Renderer: <code>{tmpl.rendererKey}</code> &bull; Sections: {tmpl.sections ? tmpl.sections.map((s) => s.title || s.id).join(", ") : "Student Particulars, Weekly Entries, Supervisor Questions, Supervisory Visits, ITF Certification"}
                         </p>
                         <small>
                           Status:{" "}
                           <span className={`badge ${tmpl.status === "published" ? "success" : "waiting"}`}>
                             {tmpl.status}
                           </span>
-                          {tmpl.publishedAt && ` on ${tmpl.publishedAt.slice(0, 10)}`}
+                          {" "}Approval:{" "}
+                          <span className="badge info">
+                            {tmpl.approvalStatus || "school_approved"}
+                          </span>
+                          {tmpl.publishedAt && ` &bull; Published on ${tmpl.publishedAt.slice(0, 10)}`}
                         </small>
                       </div>
 
-                      <div>
+                      <div style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}>
+                        <button
+                          type="button"
+                          className="button outline"
+                          style={{ minHeight: "36px" }}
+                          onClick={() => setPreviewingTemplate(tmpl as TemplateDefinition)}
+                        >
+                          Preview Blank
+                        </button>
                         {isOwner && tmpl.status === "draft" && (
                           <button
+                            type="button"
                             className="button dark"
                             style={{ minHeight: "36px" }}
                             onClick={() => handlePublishTemplate(tmpl.id)}
@@ -1532,10 +1962,15 @@ export default function InstitutionDashboard() {
                             Publish Approved Version
                           </button>
                         )}
-                        {tmpl.status === "published" && (
-                          <span style={{ fontSize: "12px", color: "#24664a", fontWeight: 700 }}>
-                            &check; Active Standard
-                          </span>
+                        {isOwner && tmpl.status === "published" && tmpl.id !== activeOrg.assignedTemplateId && (
+                          <button
+                            type="button"
+                            className="button dark"
+                            style={{ minHeight: "36px" }}
+                            onClick={() => handleAssignTemplate(tmpl.id)}
+                          >
+                            Set as Default
+                          </button>
                         )}
                       </div>
                     </div>
@@ -1563,7 +1998,7 @@ export default function InstitutionDashboard() {
                     <ul style={{ paddingLeft: "20px", marginTop: "6px" }}>
                       <li>Student Particulars &amp; Photo</li>
                       <li>Training Establishment &amp; Branch Info</li>
-                      <li>Dated Daily Entries (Up to 800 chars)</li>
+                      <li>Dated Daily Entries (Up to 500 chars)</li>
                       <li>Weekly Supervisor Comments &amp; Remarks</li>
                       <li>Institutional Visits &amp; Officer Assessments</li>
                     </ul>
@@ -1703,6 +2138,257 @@ export default function InstitutionDashboard() {
                   </button>
                 </form>
               </section>
+            </div>
+          )}
+
+          {/* Identity Correction Modal */}
+          {correctionStudent && (
+            <div
+              style={{
+                position: "fixed",
+                top: 0,
+                left: 0,
+                right: 0,
+                bottom: 0,
+                background: "rgba(0, 0, 0, 0.55)",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                zIndex: 1000,
+                padding: "20px",
+              }}
+            >
+              <div
+                style={{
+                  background: "#fff",
+                  borderRadius: "16px",
+                  maxWidth: "620px",
+                  width: "100%",
+                  maxHeight: "90vh",
+                  overflowY: "auto",
+                  padding: "28px",
+                  boxShadow: "0 20px 40px rgba(0,0,0,0.2)",
+                }}
+              >
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
+                  <div>
+                    <span className="eyebrow" style={{ color: "#2d5e68" }}>AUDITED CORRECTION</span>
+                    <h2 style={{ margin: "4px 0 0", fontSize: "20px" }}>Correct Student Identity</h2>
+                  </div>
+                  <button
+                    onClick={() => setCorrectionStudent(null)}
+                    style={{
+                      background: "transparent",
+                      border: 0,
+                      fontSize: "24px",
+                      cursor: "pointer",
+                      color: "#6b7c82",
+                    }}
+                    aria-label="Close modal"
+                  >
+                    &times;
+                  </button>
+                </div>
+
+                <p style={{ fontSize: "13px", color: "#546a70", marginBottom: "18px" }}>
+                  Updating student identity attributes generates an immutable audit record. The student's official matriculation number, name, and email will be updated across institutional records.
+                </p>
+
+                {correctionError && (
+                  <div className="notice alert" style={{ marginBottom: "16px" }}>
+                    <span>{correctionError}</span>
+                  </div>
+                )}
+
+                <form onSubmit={handleSaveCorrection} className="form-block">
+                  <label>
+                    Full Name:
+                    <input
+                      type="text"
+                      value={editFullName}
+                      onChange={(e) => setEditFullName(e.target.value)}
+                      required
+                    />
+                  </label>
+
+                  <label>
+                    Registration / Matric Number:
+                    <input
+                      type="text"
+                      value={editMatric}
+                      onChange={(e) => setEditMatric(e.target.value)}
+                      required
+                    />
+                  </label>
+
+                  <label>
+                    Student Institutional Email:
+                    <input
+                      type="email"
+                      value={editEmail}
+                      onChange={(e) => setEditEmail(e.target.value)}
+                      required
+                    />
+                  </label>
+
+                  <label>
+                    Course of Study:
+                    <input
+                      type="text"
+                      value={editCourse}
+                      onChange={(e) => setEditCourse(e.target.value)}
+                      placeholder="e.g. Computer Engineering"
+                    />
+                  </label>
+
+                  <label>
+                    Mandatory Reason for Correction:
+                    <textarea
+                      rows={3}
+                      placeholder="Provide verified administrative reason (e.g. School registrar updated spelling of surname; official matric number corrected per faculty roster)..."
+                      value={editReason}
+                      onChange={(e) => setEditReason(e.target.value)}
+                      required
+                    />
+                  </label>
+
+                  <div style={{ display: "flex", gap: "10px", marginTop: "16px" }}>
+                    <button type="submit" className="button dark" style={{ flex: 1 }}>
+                      Save Identity Correction
+                    </button>
+                    <button
+                      type="button"
+                      className="button outline"
+                      onClick={() => setCorrectionStudent(null)}
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </form>
+
+                {correctionStudent.corrections && correctionStudent.corrections.length > 0 && (
+                  <div style={{ marginTop: "24px", paddingTop: "18px", borderTop: "1px solid #e1e9ea" }}>
+                    <span className="eyebrow">AUDIT HISTORY ({correctionStudent.corrections.length})</span>
+                    <div style={{ display: "flex", flexDirection: "column", gap: "10px", marginTop: "10px" }}>
+                      {correctionStudent.corrections.map((c, idx) => (
+                        <div
+                          key={idx}
+                          style={{
+                            background: "#f7faf9",
+                            padding: "12px",
+                            borderRadius: "8px",
+                            border: "1px solid #dce8e4",
+                            fontSize: "12px",
+                          }}
+                        >
+                          <div style={{ display: "flex", justifyContent: "space-between", color: "#4f656b", marginBottom: "4px" }}>
+                            <strong>{c.actorEmail}</strong>
+                            <span>{c.timestamp.slice(0, 10)}</span>
+                          </div>
+                          <div style={{ color: "#253b40", marginBottom: "4px" }}>
+                            <em>&ldquo;{c.reason}&rdquo;</em>
+                          </div>
+                          <div style={{ color: "#5a7076", fontSize: "11px" }}>
+                            {Object.keys(c.newValues).map((key) => {
+                              const k = key as keyof typeof c.newValues;
+                              return (
+                                <span key={k} style={{ display: "inline-block", marginRight: "8px" }}>
+                                  <strong>{k}:</strong> {String(c.oldValues[k] ?? "")} &rarr; {String(c.newValues[k] ?? "")}
+                                </span>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* TEMPLATE PREVIEW MODAL */}
+          {previewingTemplate && (
+            <div
+              style={{
+                position: "fixed",
+                top: 0,
+                left: 0,
+                right: 0,
+                bottom: 0,
+                background: "rgba(10, 24, 28, 0.75)",
+                backdropFilter: "blur(4px)",
+                zIndex: 1000,
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                padding: "20px",
+              }}
+            >
+              <div
+                style={{
+                  background: "#ffffff",
+                  borderRadius: "16px",
+                  maxWidth: "960px",
+                  width: "100%",
+                  maxHeight: "90vh",
+                  display: "flex",
+                  flexDirection: "column",
+                  boxShadow: "0 20px 40px rgba(0,0,0,0.25)",
+                }}
+              >
+                <div
+                  style={{
+                    padding: "16px 24px",
+                    borderBottom: "1px solid #e1e9ea",
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                  }}
+                >
+                  <div>
+                    <span className="eyebrow">TEMPLATE PREVIEW</span>
+                    <h3 style={{ margin: 0, fontSize: "18px", color: "#19353b" }}>
+                      {previewingTemplate.name} (v{previewingTemplate.version})
+                    </h3>
+                    <span style={{ fontSize: "12px", color: "#546a70" }}>
+                      Renderer: <code>{previewingTemplate.rendererKey}</code> | Status: {previewingTemplate.status}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    className="button outline"
+                    style={{ minHeight: "32px", padding: "0 14px" }}
+                    onClick={() => setPreviewingTemplate(null)}
+                  >
+                    Close Preview
+                  </button>
+                </div>
+
+                <div style={{ flex: 1, overflowY: "auto", padding: "20px", background: "#f5f7f7" }}>
+                  <div style={{ maxWidth: "800px", margin: "0 auto", background: "#fff", padding: "24px", boxShadow: "0 2px 12px rgba(0,0,0,0.06)", borderRadius: "8px" }}>
+                    {(() => {
+                      const sampleState = initialDemoState();
+                      return (
+                        <LogbookDocument
+                          state={{
+                            ...sampleState,
+                            student: {
+                              ...sampleState.student,
+                              institution: previewingTemplate.branding.institutionName,
+                            },
+                          }}
+                          evidence={[]}
+                          role="student"
+                          readonly={true}
+                          pinnedTemplateId={previewingTemplate.id}
+                          pinnedTemplateVersion={previewingTemplate.version}
+                        />
+                      );
+                    })()}
+                  </div>
+                </div>
+              </div>
             </div>
           )}
         </main>

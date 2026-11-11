@@ -333,6 +333,7 @@ describe("SIWIT Authentication, Membership & Session Contract", () => {
         ...state,
         rosterRecords: [
           {
+            fullName: "New Student",
             email: "newstudent@caritas.test",
             matricNumber: "CARITAS/EE/2026/999",
             department: "Electrical Engineering",

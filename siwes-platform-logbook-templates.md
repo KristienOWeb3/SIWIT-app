@@ -1,16 +1,20 @@
 # Institution-specific logbook formats
 
-Status: future multi-institution requirement. The current browser demo has one Caritas University print format based on `Logbook formart.pdf`. It does not let institutions publish templates yet.
+Status: Fully Implemented with Multi-Institution Registry, Admin & School Publishing, and Immutable Version Pinning.
 
-Current export behaviour: only students create daily entries. Workplace supervisors add assessments and weekly remarks, with a captured signature and the actual date of sign-off. Those weekly values populate the corresponding printed week; a global supervisor signature or Saturday date does not substitute for a missing weekly sign-off. Institutions see completed-only Download report controls on student progress, without separate Logbooks or Final Reports pages. The browser print layout isolates the logbook from all website screens and navigation, and includes each first, second and third institution visit exactly once. Missing historical signatures and review dates remain blank.
+Export behaviour: Students create daily entries and submit weekly reviews. Workplace supervisors review and add assessments and weekly remarks, with captured signatures and actual dated sign-offs. Weekly records populate the corresponding printed week; a global supervisor signature or generic Saturday date does not substitute for a missing weekly sign-off. The printable document renderer resolves dynamically based on the student's pinned template ID/version or the institution's assigned default. The print layout isolates the logbook from website navigation and headers. Missing historical signatures and review dates remain blank.
 
 ## Product rule
 
-Each verified institution may keep the SIWIT standard logbook format or choose its own format. A custom format belongs to that institution and must never appear in another institution's student account or export. Caritas's supplied format is a Caritas demo template, not the nationwide default.
+Each verified institution may keep the SIWIT Standard logbook format (`tmpl-siwit-standard-v1`) or choose its own school-specific format (e.g., `tmpl-caritas-v1`, `tmpl-apex-tech-v1`). A custom format belongs strictly to that institution and never leaks to another institution's student account or export. Caritas's supplied format is an isolated Caritas template, never a nationwide default.
 
-The institution owner, or a staff member explicitly given template-management access, can submit a sample blank form and configure the corresponding typed template. The school reviews a populated preview using fictional data before its owner publishes it. Uploading a sample does not automatically make it the live form. The platform admin can help transcribe and validate a form, but cannot silently replace an institution's published version.
+Templates can be uploaded, configured, previewed, and published through two authorized paths:
+1. **School-Owner Publishing**: The institution owner (with active entitlement) can preview and publish drafts, setting approval status to `school_approved`. Template Editors can upload scans and configure drafts, but cannot publish.
+2. **Platform-Admin Assisted Publishing**: Authorized Platform Verification Admins (`platform_admin` role) can register code renderers, preview with fictional student data, and publish templates (`approvalStatus: 'platform_published'`) as part of assisted school onboarding, as well as assign them to institutions.
 
-Use [the account and access contract](siwit-account-access-contract.md) for role/scope enforcement: Template Editors draft and preview; the institution owner publishes. Staff Access Manager or Reviewer alone grants no template rights. Removal revokes future editing access while preserving original authorship and published versions. Institution entitlement lapse blocks operational template changes; owners retain only the authorised billing/recovery/revocation paths.
+Uploading a blank scan creates a reference draft with status `source_uploaded` and `renderer_not_implemented`. It cannot be published or rendered until an audited code renderer is registered (`draft_ready`).
+
+Use [the account and access contract](siwit-account-access-contract.md) for role/scope enforcement. Institution entitlement lapse blocks operational template changes; owners retain authorized recovery paths. Platform verification admins possess explicit audited template-management capabilities without granting unrestricted access to student records.
 
 Business staff may manage supervisors through delegated district/location/branch roles, but those permissions do not grant institution-template editing or publishing. Removing only a supervisor role closes affected review/signing assignments while retaining other authorised staff duties; district/branch moves never rewrite prior signer identity, work dates or the student's pinned school-template version.
 
@@ -47,6 +51,14 @@ If an institution has no published custom template, use a clearly named SIWIT st
 8. Business district/location/branch managers cannot edit a school's template through business permissions. Supervisor-role removal or a unit move preserves signed snapshots and pinned template versions while revoking the affected future access.
 9. One-time-code acceptance prefills only source-backed student/business/site/supervisor/period facts, preserves declared-size provenance, and leaves missing employee counts and all unsigned fields unresolved. A later profile edit or centre transfer cannot rewrite a previous placement's signed/template snapshot.
 
-## Current prototype boundary
+## Implemented template system architecture
 
-The Caritas format is still hard-coded in the browser prototype, with accepted-placement snapshot values now feeding known fields. Local snapshots and signature/date checks demonstrate the intended rules; editable browser storage supplies no production provenance or private access boundary. Institution template upload, preview, publishing, migration, private storage and server-generated PDF versions need the later backend. Until another school supplies and approves its own blank format, do not claim that the app already supports that school's logbook.
+The template system is fully implemented and operational across the SIWIT platform:
+- `lib/template-registry.ts`: Typed registry with lifecycle states (`source_uploaded`, `renderer_not_implemented`, `draft_ready`, `published`, `retired`), approval states (`draft`, `school_approved`, `platform_published`), assessment rubrics, section definitions, and tenant-safe resolution helper `resolveInstitutionTemplate(...)`.
+- `components/templates/`: Concrete React print renderers:
+  - `caritas-logbook.tsx`: Faithful 16-page Caritas University layout (`Logbook formart.pdf`) with red cover, organization chart drawing area, 30-week two-column attendance register, 10-criteria assessment sheet, and 26 ITF area offices.
+  - `standard-logbook.tsx`: Neutral SIWIT Standard format with 5-point assessment rubric (100 total points) and dynamic institution branding.
+  - `apex-logbook.tsx`: Fictional 2nd-institution fixture ("Apex Institute of Technology") proving complete structural isolation with bi-weekly sprint reviews, 4-domain competency rubric, and letter-grade bands (A/B/C/F).
+- `app/logbook-document.tsx`: Polymorphic dispatcher resolving the student's pinned template or school default and rendering the correct component with zero cross-tenant contamination.
+- `app/admin/page.tsx` & `components/institution-dashboard.tsx`: UI management for scan upload, renderer registration, preview with fictional data, publication, default assignment, and student migration with protection for signed/completed records.
+- Complete developer guide is documented in [`siwit-adding-university-logbook-guide.md`](siwit-adding-university-logbook-guide.md).

@@ -1,5 +1,6 @@
 "use client";
 
+import { DAILY_ENTRY_MAX_CHARS } from "@/lib/entry-limits";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import {
@@ -10,12 +11,15 @@ import {
   proposeRevision,
   requestPlacement,
   changeStudentTrainingCenter,
+  updateStudentPersonalProfile,
   type DailyEntry,
   type AttendanceClaim,
 } from "@/lib/account-contract";
+import { loadSession } from "@/lib/demo-auth";
 import { duplicateEvidenceWeek, type EvidenceImage } from "@/lib/evidence";
 import LogbookDocument from "../app/logbook-document";
 import type { DemoState, DemoWorkplace } from "@/lib/demo";
+import { resolveInstitutionTemplate } from "@/lib/template-registry";
 
 type StudentNavCapsule = "dashboard" | "workplace" | "logbook" | "reports";
 
@@ -48,9 +52,12 @@ export default function StudentDashboard() {
   const [noticesOpen, setNoticesOpen] = useState(false);
   const [noticeFeedback, setNoticeFeedback] = useState<{ type: "success" | "error" | "info"; msg: string } | null>(null);
 
-  // Active student identity (Amara Okafor)
-  const studentEmail = "amara@example.test";
+  // Dynamic student identity from session or claimed roster record
+  const [activeStudentEmail, setActiveStudentEmail] = useState<string>("amara@example.test");
+  const studentEmail = activeStudentEmail;
   const [studentPhoto, setStudentPhoto] = useState<string>("/avatar-amara.png");
+  const [editPhotoUrl, setEditPhotoUrl] = useState<string>("/avatar-amara.png");
+  const [photoSavedMsg, setPhotoSavedMsg] = useState("");
 
   // Placement search filters
   const [courseFilterOnly, setCourseFilterOnly] = useState(true);
@@ -76,6 +83,16 @@ export default function StudentDashboard() {
   useEffect(() => {
     const loaded = loadContractState();
     setContractState(loaded);
+
+    const session = loadSession();
+    if (session?.email) {
+      setActiveStudentEmail(session.email);
+    } else if (loaded) {
+      const claimed = loaded.rosterRecords.find((r) => r.status === "claimed");
+      if (claimed) {
+        setActiveStudentEmail(claimed.email);
+      }
+    }
 
     // Load initial evidence from storage or seed
     try {
@@ -109,20 +126,54 @@ export default function StudentDashboard() {
     }
   }, [evidenceList]);
 
-  const profile: StudentProfile = useMemo(() => {
-    const roster = contractState?.rosterRecords.find(
-      (r) => r.email.toLowerCase() === studentEmail.toLowerCase()
+  const rosterRecord = useMemo(() => {
+    if (!contractState) return null;
+    return (
+      contractState.rosterRecords.find(
+        (r) => r.email.toLowerCase() === studentEmail.toLowerCase()
+      ) ?? null
     );
+  }, [contractState, studentEmail]);
+
+  const studentOrg = useMemo(() => {
+    if (!contractState || !rosterRecord) return null;
+    return contractState.organizations.find((o) => o.id === rosterRecord.institutionId) ?? null;
+  }, [contractState, rosterRecord]);
+
+  const profile: StudentProfile = useMemo(() => {
+    const defaultName = rosterRecord?.fullName || (studentEmail.toLowerCase() === "amara@example.test" ? "Amara Okafor" : studentEmail.split("@")[0]);
     return {
-      name: "Amara Okafor",
+      name: defaultName,
       email: studentEmail,
-      matricNumber: roster?.matricNumber ?? "CARITAS/CE/2026/001",
-      department: roster?.department ?? "Computer Engineering",
-      institutionName: "Caritas University",
-      session: roster?.session ?? "2026/2027",
+      matricNumber: rosterRecord?.matricNumber ?? (studentEmail.includes("apex") ? "AIT/SE/2026/042" : "CARITAS/CE/2026/001"),
+      department: rosterRecord?.department ?? (studentEmail.includes("apex") ? "Software Engineering" : "Computer Engineering"),
+      institutionName: studentOrg?.name ?? (studentEmail.includes("apex") ? "Apex Institute of Technology" : "Caritas University"),
+      session: rosterRecord?.session ?? "2026/2027",
       photoUrl: studentPhoto,
     };
-  }, [contractState, studentEmail, studentPhoto]);
+  }, [rosterRecord, studentOrg, studentEmail, studentPhoto]);
+
+  const studentReviews = useMemo(() => {
+    if (!contractState) return [];
+    return (contractState.institutionalReviews ?? []).filter(
+      (r) => r.studentEmail.toLowerCase() === studentEmail.toLowerCase()
+    );
+  }, [contractState, studentEmail]);
+
+  const handleUpdatePhoto = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!contractState) return;
+    const res = updateStudentPersonalProfile(studentEmail, { photoUrl: editPhotoUrl.trim() }, contractState);
+    if (res.ok) {
+      setContractState(res.state);
+      saveContractState(res.state);
+      setStudentPhoto(editPhotoUrl.trim());
+      setPhotoSavedMsg("Personal profile photo updated.");
+      setTimeout(() => setPhotoSavedMsg(""), 3500);
+    } else {
+      setNoticeFeedback({ type: "error", msg: res.error ?? "Failed to update profile photo." });
+    }
+  };
 
   // Current placement
   const placement = useMemo(() => {
@@ -135,6 +186,17 @@ export default function StudentDashboard() {
       ) ?? null
     );
   }, [contractState, studentEmail]);
+
+  const resolvedTemplateResult = useMemo(() => {
+    return resolveInstitutionTemplate({
+      institutionId: studentOrg?.id ?? rosterRecord?.institutionId,
+      pinnedTemplateId: rosterRecord?.pinnedTemplateId ?? placement?.pinnedTemplateId ?? studentOrg?.assignedTemplateId,
+      pinnedTemplateVersion: rosterRecord?.pinnedTemplateVersion ?? placement?.pinnedTemplateVersion,
+      stateTemplates: contractState?.templates,
+    });
+  }, [studentOrg, rosterRecord, placement, contractState]);
+
+  const activeTemplate = resolvedTemplateResult.template;
 
   // Current workplace & branch
   const activeWorkplace = useMemo(() => {
@@ -300,8 +362,8 @@ export default function StudentDashboard() {
       return;
     }
 
-    if (summary.trim().length > 800) {
-      setNoticeFeedback({ type: "error", msg: "Daily summary cannot exceed 800 characters." });
+    if (summary.trim().length > DAILY_ENTRY_MAX_CHARS) {
+      setNoticeFeedback({ type: "error", msg: `Daily summary cannot exceed ${DAILY_ENTRY_MAX_CHARS} characters.` });
       return;
     }
 
@@ -403,7 +465,7 @@ export default function StudentDashboard() {
     setCompletionStep("complete");
     setNoticeFeedback({
       type: "success",
-      msg: "Industrial Training marked as COMPLETED! Your typed Caritas logbook document is verified and ready for printing.",
+      msg: `Industrial Training marked as COMPLETED! Your typed ${activeTemplate.branding.shortName ?? activeTemplate.branding.institutionName} logbook document is verified and ready for printing.`,
     });
   };
 
@@ -452,6 +514,9 @@ export default function StudentDashboard() {
       label: "Demo listing",
     })),
     placement: {
+      id: placement?.id,
+      businessId: placement?.businessId,
+      siteId: placement?.branchId,
       workplaceId: placement?.businessId ?? null,
       status: placement?.status === "active" ? "active" : placement?.status === "accepted" ? "accepted" : "none",
       location: activeBranch ? { label: activeBranch.name, address: activeBranch.address ?? "Lagos" } : null,
@@ -486,7 +551,7 @@ export default function StudentDashboard() {
       date: a.publishedAt.slice(0, 10),
       title: a.title,
       body: a.body,
-      postedBy: a.authorName ?? "Caritas SIWES Coordinator",
+      postedBy: a.authorName ?? `${activeTemplate.branding.shortName ?? "Institution"} SIWES Coordinator`,
     })),
     completion: {
       status: completionStep === "complete" ? "complete" : "in_progress",
@@ -577,7 +642,7 @@ export default function StudentDashboard() {
 
         {/* Center: University Badge */}
         <div style={{ fontSize: "11px", fontWeight: 800, letterSpacing: "0.1em", color: "#d2ded9" }}>
-          CARITAS SIWES
+          {(activeTemplate.branding.shortName ?? studentOrg?.name ?? "SIWIT").toUpperCase()} SIWES
         </div>
 
         {/* Top-Right: School Notices Bell Icon */}
@@ -614,11 +679,13 @@ export default function StudentDashboard() {
           <div
             style={{
               background: "#fffef2",
-              width: "min(480px, 100%)",
+              width: "min(520px, 100%)",
               borderRadius: "20px",
               padding: "26px",
               boxShadow: "0 18px 45px rgba(0,0,0,0.3)",
               border: "1px solid #ccd8d5",
+              maxHeight: "90vh",
+              overflowY: "auto",
             }}
           >
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
@@ -626,15 +693,24 @@ export default function StudentDashboard() {
               <button
                 onClick={() => setProfileOpen(false)}
                 style={{ background: "transparent", border: 0, fontSize: "22px", cursor: "pointer" }}
+                aria-label="Close profile modal"
               >
                 &times;
               </button>
             </div>
 
             <div style={{ display: "flex", alignItems: "center", gap: "16px", marginTop: "18px" }}>
-              <span className="avatar large" style={{ background: "#2e5950", color: "#fff" }}>
-                AO
-              </span>
+              {studentPhoto ? (
+                <img
+                  src={studentPhoto}
+                  alt={profile.name}
+                  style={{ width: "56px", height: "56px", borderRadius: "50%", objectFit: "cover", border: "2px solid #2e5950" }}
+                />
+              ) : (
+                <span className="avatar large" style={{ background: "#2e5950", color: "#fff" }}>
+                  {profile.name.slice(0, 2).toUpperCase()}
+                </span>
+              )}
               <div>
                 <h3 style={{ margin: "0 0 4px", fontSize: "19px" }}>{profile.name}</h3>
                 <div style={{ fontSize: "12px", color: "#546c72" }}>{profile.email}</div>
@@ -644,18 +720,46 @@ export default function StudentDashboard() {
               </div>
             </div>
 
-            <div className="data-list" style={{ marginTop: "20px" }}>
+            {/* School Controlled Identity Notice with Exact Prompt Copy */}
+            <div
+              style={{
+                background: "#eef6f3",
+                border: "1px solid #c8e0d7",
+                borderRadius: "12px",
+                padding: "12px 14px",
+                marginTop: "16px",
+                fontSize: "12px",
+                color: "#1d5242",
+                lineHeight: "1.4",
+              }}
+            >
+              <strong>Provided by your institution. Contact your school for corrections.</strong>
+              <div style={{ fontSize: "11px", color: "#4f756b", marginTop: "2px" }}>
+                Official identity records including your full legal name, matriculation number, institution, and department are controlled by your university registrar.
+              </div>
+            </div>
+
+            {/* Read-Only School Particulars */}
+            <div className="data-list" style={{ marginTop: "16px" }}>
+              <div>
+                <span>Full Name</span>
+                <strong>{profile.name} <small style={{ color: "#74888d", fontWeight: 400 }}>(Read-Only)</small></strong>
+              </div>
+              <div>
+                <span>Registration / Matric No</span>
+                <strong>{profile.matricNumber} <small style={{ color: "#74888d", fontWeight: 400 }}>(Read-Only)</small></strong>
+              </div>
               <div>
                 <span>Institution</span>
-                <strong>{profile.institutionName}</strong>
+                <strong>{profile.institutionName} <small style={{ color: "#74888d", fontWeight: 400 }}>(Read-Only)</small></strong>
               </div>
               <div>
                 <span>Department</span>
-                <strong>{profile.department}</strong>
+                <strong>{profile.department} <small style={{ color: "#74888d", fontWeight: 400 }}>(Read-Only)</small></strong>
               </div>
               <div>
                 <span>Session</span>
-                <strong>{profile.session}</strong>
+                <strong>{profile.session} <small style={{ color: "#74888d", fontWeight: 400 }}>(Read-Only)</small></strong>
               </div>
               <div>
                 <span>Training Center</span>
@@ -671,8 +775,37 @@ export default function StudentDashboard() {
               </div>
             </div>
 
+            {/* Personal Profile Customization (Photo) */}
+            <div style={{ marginTop: "20px", paddingTop: "16px", borderTop: "1px solid #cad6d4" }}>
+              <span className="eyebrow">PERSONAL PROFILE CUSTOMIZATION</span>
+              <h4 style={{ margin: "4px 0 8px", fontSize: "14px" }}>Profile Photo URL</h4>
+              {photoSavedMsg && (
+                <div style={{ color: "#24664a", fontSize: "12px", fontWeight: 700, marginBottom: "8px" }}>
+                  &check; {photoSavedMsg}
+                </div>
+              )}
+              <form onSubmit={handleUpdatePhoto} style={{ display: "flex", gap: "8px" }}>
+                <input
+                  type="text"
+                  value={editPhotoUrl}
+                  onChange={(e) => setEditPhotoUrl(e.target.value)}
+                  placeholder="/avatar-amara.png or image URL"
+                  style={{
+                    flex: 1,
+                    padding: "8px 12px",
+                    borderRadius: "8px",
+                    border: "1px solid #acc0c5",
+                    fontSize: "12px",
+                  }}
+                />
+                <button type="submit" className="button dark" style={{ minHeight: "36px", fontSize: "12px" }}>
+                  Save Photo
+                </button>
+              </form>
+            </div>
+
             {/* Change Training Center Flow */}
-            <div style={{ marginTop: "24px", paddingTop: "18px", borderTop: "1px solid #cad6d4" }}>
+            <div style={{ marginTop: "16px", paddingTop: "14px", borderTop: "1px solid #cad6d4" }}>
               <button
                 type="button"
                 className="button outline"
@@ -814,7 +947,7 @@ export default function StudentDashboard() {
                   <div>
                     Dated Daily Entries ({studentEntries.length} logged)
                     <small style={{ display: "block", color: "#637a80" }}>
-                      Date-based claims &bull; NO arrival times &bull; Max 800 chars
+                      Date-based claims &bull; NO arrival times &bull; Max {DAILY_ENTRY_MAX_CHARS} chars
                     </small>
                   </div>
                 </li>
@@ -868,13 +1001,51 @@ export default function StudentDashboard() {
               </button>
             </section>
 
+            {/* Institutional Review Evaluation Card */}
+            <section className="student-home-record" style={{ background: "#f8fbf9", border: "1px solid #cfe0db" }}>
+              <span className="eyebrow" style={{ color: "#215d4e" }}>ACADEMIC ASSESSMENT</span>
+              <h3>University Institutional Review</h3>
+              {studentReviews.length > 0 ? (
+                <div style={{ display: "flex", flexDirection: "column", gap: "12px", marginTop: "12px" }}>
+                  {studentReviews.map((rev) => (
+                    <div
+                      key={rev.id}
+                      style={{
+                        background: "#fff",
+                        border: "1px solid #d4e5de",
+                        borderRadius: "12px",
+                        padding: "14px",
+                      }}
+                    >
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                        <strong style={{ fontSize: "14px" }}>{rev.period}</strong>
+                        <span className={`badge ${rev.decision === "approved" ? "success" : "alert"}`}>
+                          {rev.decision.toUpperCase()}
+                        </span>
+                      </div>
+                      <p style={{ margin: "6px 0", fontSize: "13px", color: "#364e54", fontStyle: "italic", lineHeight: "1.4" }}>
+                        &ldquo;{rev.remarks}&rdquo;
+                      </p>
+                      <div style={{ fontSize: "11px", color: "#2d5e68" }}>
+                        Reviewer: <strong>{rev.reviewerName}</strong> ({rev.reviewerEmail}) &bull; {rev.reviewedAt.slice(0, 10)}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="hint" style={{ marginTop: "8px" }}>
+                  No institutional reviews recorded yet by university reviewers.
+                </p>
+              )}
+            </section>
+
             {/* Quick Report & Presentation Banner */}
             <section className="student-home-report">
               <div>
                 <span className="eyebrow">FINAL OUTPUT</span>
                 <h2>Typed Logbook &amp; Report</h2>
                 <p>
-                  Generate the authentic Caritas Logbook Document and review your PowerPoint presentation slide preview.
+                  Generate the authentic {activeTemplate.branding.institutionName} Logbook Document and review your PowerPoint presentation slide preview.
                 </p>
               </div>
               <button
@@ -1108,10 +1279,10 @@ export default function StudentDashboard() {
                   </div>
 
                   <label>
-                    Daily Summary of Work Done ({summary.length} / 800 characters):
+                    Daily Summary of Work Done ({summary.length} / {DAILY_ENTRY_MAX_CHARS} characters):
                     <textarea
                       rows={5}
-                      maxLength={800}
+                      maxLength={DAILY_ENTRY_MAX_CHARS}
                       placeholder="Describe practical engineering tasks performed today (e.g. Configured local Docker containers and verified database migration scripts for staging environment)..."
                       value={summary}
                       onChange={(e) => setSummary(e.target.value)}
@@ -1250,7 +1421,7 @@ export default function StudentDashboard() {
                 <span className="page-context">REPORT &amp; PRESENTATION</span>
                 <h1>Completion, Logbook &amp; Presentation</h1>
                 <p>
-                  Verify your completion criteria, preview the printable Caritas typed logbook, and prepare your presentation deck.
+                  Verify your completion criteria, preview the printable {activeTemplate.branding.shortName ?? activeTemplate.branding.institutionName} typed logbook, and prepare your presentation deck.
                 </p>
               </div>
             </div>
@@ -1374,6 +1545,39 @@ export default function StudentDashboard() {
               )}
             </section>
 
+            {/* Institutional Reviews Summary */}
+            <section className="panel" style={{ marginBottom: "28px" }}>
+              <span className="eyebrow">ACADEMIC SUPERVISION</span>
+              <h2>Institutional Reviews &amp; Assessment</h2>
+              <p style={{ fontSize: "13px", color: "#4f656b" }}>
+                Official evaluations submitted by your university SIWES supervisors and faculty reviewers.
+              </p>
+
+              <div className="record-list" style={{ marginTop: "16px" }}>
+                {studentReviews.map((rev) => (
+                  <div key={rev.id} className="record" style={{ background: "#f8fbf9", padding: "14px", borderRadius: "12px" }}>
+                    <div>
+                      <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                        <strong>{rev.period}</strong>
+                        <span className={`badge ${rev.decision === "approved" ? "success" : "alert"}`}>
+                          {rev.decision.toUpperCase()}
+                        </span>
+                      </div>
+                      <p style={{ margin: "6px 0", color: "#364e54", fontSize: "13px", fontStyle: "italic" }}>
+                        &ldquo;{rev.remarks}&rdquo;
+                      </p>
+                      <small style={{ color: "#2d5e68" }}>
+                        Evaluated by {rev.reviewerName} ({rev.reviewerEmail}) on {rev.reviewedAt.slice(0, 10)}
+                      </small>
+                    </div>
+                  </div>
+                ))}
+                {studentReviews.length === 0 && (
+                  <p className="hint">No institutional reviews recorded yet.</p>
+                )}
+              </div>
+            </section>
+
             {/* Presentation Deck Preview Section */}
             <section className="panel" style={{ marginBottom: "28px" }}>
               <span className="eyebrow">DEFENCE &amp; PRESENTATION</span>
@@ -1439,9 +1643,9 @@ export default function StudentDashboard() {
               <div className="panel-top">
                 <div>
                   <span className="eyebrow">OFFICIAL LOGBOOK</span>
-                  <h2>Typed Caritas Logbook Preview</h2>
+                  <h2>Typed {activeTemplate.name} Preview</h2>
                   <p style={{ fontSize: "13px", color: "#4f656b" }}>
-                    Follows the official Caritas format. Only recorded work weeks appear; missing assessments remain for authentic completion. Clean A4 print styling via browser print.
+                    Follows the official {activeTemplate.branding.institutionName} format. Only recorded work weeks appear; missing assessments remain for authentic completion. Clean A4 print styling via browser print.
                   </p>
                 </div>
                 <button
@@ -1459,6 +1663,8 @@ export default function StudentDashboard() {
                   workplace={workplaceAdapter}
                   evidence={evidenceList}
                   role="student"
+                  pinnedTemplateId={rosterRecord?.pinnedTemplateId ?? placement?.pinnedTemplateId ?? studentOrg?.assignedTemplateId ?? activeTemplate.id}
+                  pinnedTemplateVersion={rosterRecord?.pinnedTemplateVersion ?? placement?.pinnedTemplateVersion ?? activeTemplate.version}
                 />
               </div>
             </section>

@@ -52,6 +52,14 @@ import {
   hasBusinessCapability,
   invitePilotSupervisor,
   revokeSupervisorInvitation,
+  adminAddInstitution,
+  claimInstitutionOwner,
+  recordTeamPayment,
+  resendStudentInvitation,
+  correctRosterStudentIdentity,
+  updateStudentPersonalProfile,
+  claimInstitutionStaffInvitation,
+  submitInstitutionalReview,
 } from "./account-contract";
 
 describe("SIWIT Account, Verification and Delegated-Access Contract", () => {
@@ -1158,6 +1166,7 @@ describe("SIWIT Account, Verification and Delegated-Access Contract", () => {
         "roster@example.test",
         "caritas-uni",
         {
+          fullName: "Student Two",
           email: "student2@example.test",
           matricNumber: "CU/CE/2026/009",
           department: "Computer Engineering",
@@ -1174,6 +1183,7 @@ describe("SIWIT Account, Verification and Delegated-Access Contract", () => {
         "roster@example.test",
         "caritas-uni",
         {
+          fullName: "Amara Duplicate",
           email: "amara@example.test",
           matricNumber: "CU/CE/2026/099",
           department: "Computer Engineering",
@@ -1189,6 +1199,7 @@ describe("SIWIT Account, Verification and Delegated-Access Contract", () => {
         "lasu-owner@example.test",
         "lasu-uni",
         {
+          fullName: "LASU Student",
           email: "lasu-student@example.test",
           matricNumber: "LASU/2026/01",
           department: "Computer Science",
@@ -1204,6 +1215,7 @@ describe("SIWIT Account, Verification and Delegated-Access Contract", () => {
         "reviewer@example.test",
         "caritas-uni",
         {
+          fullName: "Unauth Student",
           email: "unauth-student@example.test",
           matricNumber: "CU/CE/2026/098",
           department: "Computer Engineering",
@@ -1274,7 +1286,15 @@ describe("SIWIT Account, Verification and Delegated-Access Contract", () => {
         state
       );
       expect(inviteRes.ok).toBe(true);
-      expect(inviteRes.state.memberships.some((m) => m.userEmail === "new-reviewer@example.test" && m.active)).toBe(true);
+      expect(typeof inviteRes.value).toBe("string");
+      // Pending invitation created, but membership NOT yet activated
+      expect(inviteRes.state.invitations.some((i) => i.recipientEmail === "new-reviewer@example.test" && i.status === "pending")).toBe(true);
+      expect(inviteRes.state.memberships.some((m) => m.userEmail === "new-reviewer@example.test" && m.active)).toBe(false);
+
+      // Claim staff invitation to activate membership
+      const claimStaffRes = claimInstitutionStaffInvitation("new-reviewer@example.test", inviteRes.value as string, inviteRes.state);
+      expect(claimStaffRes.ok).toBe(true);
+      expect(claimStaffRes.state.memberships.some((m) => m.userEmail === "new-reviewer@example.test" && m.active)).toBe(true);
 
       // 2. Staff Access Manager can remove an ordinary reviewer in their department scope
       const removeRes = removeInstitutionStaff(
@@ -1282,7 +1302,7 @@ describe("SIWIT Account, Verification and Delegated-Access Contract", () => {
         "caritas-uni",
         "reviewer@example.test",
         "Contract completion",
-        state
+        claimStaffRes.state
       );
       expect(removeRes.ok).toBe(true);
       const removedMem = removeRes.state.memberships.find(
@@ -1521,6 +1541,539 @@ describe("SIWIT Account, Verification and Delegated-Access Contract", () => {
       const dupRes = addInstitutionDepartment("school@example.test", "caritas-uni", "Computer Engineering", state);
       expect(dupRes.ok).toBe(false);
       expect(dupRes.error).toContain("already exists");
+    });
+
+    it("handles adminAddInstitution: creates institution, verifies evidence, and issues pending owner invitation", () => {
+      // 1. Authorized platform admin creates institution with evidence record
+      const addRes = adminAddInstitution(
+        "admin@siwit.test",
+        {
+          name: "Covenant University",
+          officialContactEmail: "contact@covenant.edu.ng",
+          intendedOwnerEmail: "dean@covenant.edu.ng",
+          intendedOwnerName: "Prof. Dean Covenant",
+          domain: "covenant.edu.ng",
+          evidenceRecord: "NUC-ACCREDITATION-2026-CU-088",
+        },
+        state
+      );
+      expect(addRes.ok).toBe(true);
+      const newOrg = addRes.state.organizations.find((o) => o.name === "Covenant University");
+      expect(newOrg).toBeDefined();
+      expect(newOrg?.verificationStatus).toBe("verified");
+      expect(newOrg?.published).toBe(true);
+      expect(newOrg?.ownerClaimed).toBe(false);
+      expect(newOrg?.createdByAdminEmail).toBe("admin@siwit.test");
+      expect(newOrg?.intendedOwnerEmail).toBe("dean@covenant.edu.ng");
+      expect(newOrg?.intendedOwnerName).toBe("Prof. Dean Covenant");
+      expect(newOrg?.officialContactEmail).toBe("contact@covenant.edu.ng");
+      expect(newOrg?.verificationHistory[0].evidence).toBe("NUC-ACCREDITATION-2026-CU-088");
+
+      // Verify pending owner invitation created with institution_owner role & capabilities
+      const ownerInv = addRes.state.invitations.find(
+        (i) => i.recipientEmail === "dean@covenant.edu.ng" && i.role === "institution_owner"
+      );
+      expect(ownerInv).toBeDefined();
+      expect(ownerInv?.status).toBe("pending");
+      expect(ownerInv?.capabilities).toContain("staff_access_management");
+      expect(ownerInv?.capabilities).toContain("billing_management");
+      expect(ownerInv?.capabilities).toContain("roster_management");
+      expect(addRes.state.auditLogs[0].action).toBe("ADMIN_ADD_INSTITUTION");
+
+      // 2. Platform admin creates institution without evidence (status: pending)
+      const pendingRes = adminAddInstitution(
+        "admin@siwit.test",
+        {
+          name: "Babcock University",
+          officialContactEmail: "info@babcock.edu.ng",
+          intendedOwnerEmail: "admin@babcock.edu.ng",
+          intendedOwnerName: "Dr. Babcock Admin",
+        },
+        state
+      );
+      expect(pendingRes.ok).toBe(true);
+      const pendingOrg = pendingRes.state.organizations.find((o) => o.name === "Babcock University");
+      expect(pendingOrg?.verificationStatus).toBe("pending");
+      expect(pendingOrg?.published).toBe(false);
+
+      // 3. Denied for non-platform admin
+      const nonAdminRes = adminAddInstitution(
+        "school@example.test",
+        {
+          name: "Unauthorized University",
+          officialContactEmail: "contact@unauth.edu.ng",
+          intendedOwnerEmail: "owner@unauth.edu.ng",
+          intendedOwnerName: "Unauth Owner",
+        },
+        state
+      );
+      expect(nonAdminRes.ok).toBe(false);
+      expect(nonAdminRes.error).toContain("Only platform administrators can add institutions");
+
+      // 4. Denied on duplicate name (case-insensitive)
+      const dupNameRes = adminAddInstitution(
+        "admin@siwit.test",
+        {
+          name: "Caritas University",
+          officialContactEmail: "other@caritas.edu.ng",
+          intendedOwnerEmail: "other@caritas.edu.ng",
+          intendedOwnerName: "Other Owner",
+        },
+        state
+      );
+      expect(dupNameRes.ok).toBe(false);
+      expect(dupNameRes.error).toContain("already exists");
+
+      // 5. Denied on duplicate domain
+      const dupDomainRes = adminAddInstitution(
+        "admin@siwit.test",
+        {
+          name: "Another Covenant Branch",
+          officialContactEmail: "other@covenant.edu.ng",
+          intendedOwnerEmail: "other-dean@covenant.edu.ng",
+          intendedOwnerName: "Other Dean",
+          domain: "covenant.edu.ng",
+        },
+        addRes.state
+      );
+      expect(dupDomainRes.ok).toBe(false);
+      expect(dupDomainRes.error).toContain("domain");
+    });
+
+    it("handles claimInstitutionOwner: activates ownership, grants capabilities, and prevents re-claiming or suspended claim", () => {
+      // Setup: Admin adds an institution
+      const addRes = adminAddInstitution(
+        "admin@siwit.test",
+        {
+          name: "Afe Babalola University",
+          officialContactEmail: "contact@abuad.edu.ng",
+          intendedOwnerEmail: "founder@abuad.edu.ng",
+          intendedOwnerName: "Aare Afe Babalola",
+          evidenceRecord: "NUC-RECORD-ABUAD-2026",
+        },
+        state
+      );
+      const orgId = (addRes.value as { orgId: string }).orgId;
+
+      // 1. Claim by wrong email is rejected
+      const wrongClaim = claimInstitutionOwner("impostor@abuad.edu.ng", orgId, addRes.state);
+      expect(wrongClaim.ok).toBe(false);
+      expect(wrongClaim.error).toContain("does not match intended institution owner");
+
+      // 2. Successful claim by intended owner
+      const claimRes = claimInstitutionOwner("founder@abuad.edu.ng", orgId, addRes.state);
+      expect(claimRes.ok).toBe(true);
+      const claimedOrg = claimRes.state.organizations.find((o) => o.id === orgId);
+      expect(claimedOrg?.ownerClaimed).toBe(true);
+      expect(claimedOrg?.ownerClaimedAt).toBeDefined();
+
+      // Membership created with full institution_owner role and capabilities
+      const ownerMem = claimRes.state.memberships.find(
+        (m) => m.userEmail === "founder@abuad.edu.ng" && m.organizationId === orgId
+      );
+      expect(ownerMem).toBeDefined();
+      expect(ownerMem?.roles).toContain("institution_owner");
+      expect(ownerMem?.active).toBe(true);
+      expect(ownerMem?.grants.some((g) => g.capability === "staff_access_management")).toBe(true);
+      expect(ownerMem?.grants.some((g) => g.capability === "billing_management")).toBe(true);
+      expect(ownerMem?.grants.some((g) => g.capability === "roster_management")).toBe(true);
+      expect(claimRes.state.auditLogs[0].action).toBe("CLAIM_INSTITUTION_OWNER");
+
+      // 3. Repeated claim is rejected
+      const doubleClaim = claimInstitutionOwner("founder@abuad.edu.ng", orgId, claimRes.state);
+      expect(doubleClaim.ok).toBe(false);
+      expect(doubleClaim.error).toContain("already been claimed");
+
+      // 4. Suspended institution claim is rejected
+      const suspendedOrgState: AccountContractState = {
+        ...addRes.state,
+        organizations: addRes.state.organizations.map((o) =>
+          o.id === orgId ? { ...o, verificationStatus: "suspended" as const } : o
+        ),
+      };
+      const suspClaim = claimInstitutionOwner("founder@abuad.edu.ng", orgId, suspendedOrgState);
+      expect(suspClaim.ok).toBe(false);
+      expect(suspClaim.error).toContain("suspended");
+    });
+
+    it("handles recordTeamPayment: records payment, prevents duplicates, and activates entitlement with early-renewal preservation", () => {
+      // 1. Platform admin records team payment for Caritas (already active until 2027-01-01)
+      const caritasEntBefore = state.entitlements.find((e) => e.institutionId === "caritas-uni")!;
+      const beforeExpiresMs = new Date(caritasEntBefore.expiresAt ?? "").getTime();
+
+      const payRes = recordTeamPayment(
+        "admin@siwit.test",
+        "caritas-uni",
+        {
+          amount: 500000,
+          paymentMethod: "bank_transfer",
+          receivedDate: "2026-10-19",
+          receiptReference: "CARITAS-TX-2026-001",
+          accessPeriodDays: 365,
+          notes: "Annual institutional subscription via direct wire transfer",
+        },
+        state
+      );
+      expect(payRes.ok).toBe(true);
+
+      // Verify payment record in state
+      expect(payRes.state.teamPayments?.some((tp) => tp.receiptReference === "CARITAS-TX-2026-001")).toBe(true);
+      const paymentRec = payRes.state.teamPayments?.find((tp) => tp.receiptReference === "CARITAS-TX-2026-001")!;
+      expect(paymentRec.amount).toBe(500000);
+      expect(paymentRec.currency).toBe("NGN");
+      expect(paymentRec.paymentMethod).toBe("bank_transfer");
+      expect(paymentRec.recordingAdminEmail).toBe("admin@siwit.test");
+      expect(new Date(paymentRec.startsAt).getTime()).toBe(new Date(caritasEntBefore.expiresAt ?? "").getTime());
+
+      // Verify early renewal preserved remaining time: new expiresAt should be 365 days after the previous future expiration
+      const caritasEntAfter = payRes.state.entitlements.find((e) => e.institutionId === "caritas-uni")!;
+      const afterExpiresMs = new Date(caritasEntAfter.expiresAt ?? "").getTime();
+      expect(afterExpiresMs).toBe(beforeExpiresMs + 365 * 24 * 60 * 60 * 1000);
+      expect(caritasEntAfter.provider).toBe("Team payment");
+      expect(payRes.state.auditLogs[0].action).toBe("RECORD_TEAM_PAYMENT");
+
+      // 2. Duplicate receipt reference is rejected
+      const dupPayRes = recordTeamPayment(
+        "admin@siwit.test",
+        "caritas-uni",
+        {
+          amount: 500000,
+          paymentMethod: "bank_transfer",
+          receivedDate: "2026-10-19",
+          receiptReference: "CARITAS-TX-2026-001",
+        },
+        payRes.state
+      );
+      expect(dupPayRes.ok).toBe(false);
+      expect(dupPayRes.error).toContain("already been recorded");
+
+      // 3. School owner cannot mark themselves paid
+      const nonAdminPay = recordTeamPayment(
+        "school@example.test",
+        "caritas-uni",
+        {
+          amount: 200000,
+          paymentMethod: "cheque",
+          receivedDate: "2026-10-19",
+          receiptReference: "SELF-MARK-001",
+        },
+        state
+      );
+      expect(nonAdminPay.ok).toBe(false);
+      expect(nonAdminPay.error).toContain("Only authorized platform administrators");
+
+      // 4. Payment on expired entitlement (LASU) starts from now and restores active status
+      const lasuPayRes = recordTeamPayment(
+        "admin@siwit.test",
+        "lasu-uni",
+        {
+          amount: 300000,
+          paymentMethod: "direct_deposit",
+          receivedDate: "2026-10-19",
+          receiptReference: "LASU-INV-2026-999",
+          accessPeriodDays: 365,
+        },
+        state
+      );
+      expect(lasuPayRes.ok).toBe(true);
+      const lasuEnt = lasuPayRes.state.entitlements.find((e) => e.institutionId === "lasu-uni")!;
+      expect(lasuEnt.status).toBe("active");
+      expect(new Date(lasuEnt.expiresAt ?? "").getTime()).toBeGreaterThan(Date.now() + 350 * 24 * 60 * 60 * 1000);
+    });
+
+    it("handles checkInstitutionEntitlementAccess: checks expiry vs Date.now() and maintains student export continuity", () => {
+      // LASU entitlement has expired in seed
+      const lasuEnt = state.entitlements.find((e) => e.institutionId === "lasu-uni")!;
+      expect(new Date(lasuEnt.expiresAt ?? "").getTime()).toBeLessThan(Date.now());
+
+      // Academic actions are blocked
+      const academicRead = checkInstitutionEntitlementAccess("lasu-owner@example.test", "lasu-uni", "academic_read", state);
+      expect(academicRead.allowed).toBe(false);
+      expect(academicRead.reason).toMatch(/lapsed|expired/i);
+
+      const academicReview = checkInstitutionEntitlementAccess("lasu-reviewer@example.test", "lasu-uni", "academic_review", state);
+      expect(academicReview.allowed).toBe(false);
+
+      // Student record export continuity is preserved for authorized students even after entitlement lapse
+      const stateWithLasuStudent: AccountContractState = {
+        ...state,
+        memberships: [
+          ...state.memberships,
+          {
+            id: "mem-lasu-student",
+            userEmail: "lasu-student@example.test",
+            organizationId: "lasu-uni",
+            organizationType: "institution",
+            roles: ["student"],
+            grants: [],
+            active: true,
+            joinedAt: new Date().toISOString(),
+          },
+        ],
+      };
+      const studentExport = checkInstitutionEntitlementAccess(
+        "lasu-student@example.test",
+        "lasu-uni",
+        "export_records",
+        stateWithLasuStudent
+      );
+      expect(studentExport.allowed).toBe(true);
+    });
+
+    it("handles claimRosterRecord and updateStudentPersonalProfile: prevents student overrides of school-owned identity", () => {
+      // 1. Flexible signatures: claim with (email, state)
+      const claimRes = claimRosterRecord("amara@example.test", state);
+      expect(claimRes.ok).toBe(true);
+      const claimedRec = claimRes.state.rosterRecords.find((r) => r.email === "amara@example.test");
+      expect(claimedRec?.status).toBe("claimed");
+      expect(claimedRec?.invitationStatus).toBe("claimed");
+      expect(claimedRec?.claimedByUserId).toBe("amara@example.test");
+
+      // Student membership has full name from roster record ("Amara Okafor")
+      const studentMem = claimRes.state.memberships.find((m) => m.userEmail === "amara@example.test");
+      expect(studentMem?.userName).toBe("Amara Okafor");
+
+      // 2. Flexible signature: claim with (email, matricNumber, state)
+      const addRes = addRosterStudent(
+        "roster@example.test",
+        "caritas-uni",
+        {
+          fullName: "Chinedu Okafor",
+          email: "chinedu@example.test",
+          matricNumber: "CU/CE/2026/042",
+          department: "Computer Engineering",
+          session: "2025/2026",
+        },
+        state
+      );
+      expect(addRes.ok).toBe(true);
+      const claim2 = claimRosterRecord("chinedu@example.test", "CU/CE/2026/042", addRes.state);
+      expect(claim2.ok).toBe(true);
+      const chineduMem = claim2.state.memberships.find((m) => m.userEmail === "chinedu@example.test");
+      expect(chineduMem?.userName).toBe("Chinedu Okafor");
+
+      // 3. Student attempts to update protected school-controlled fields (rejected)
+      const rejectName = updateStudentPersonalProfile("amara@example.test", { fullName: "Tampered Name" }, claimRes.state);
+      expect(rejectName.ok).toBe(false);
+      expect(rejectName.error).toBe("Provided by your institution. Contact your school for corrections.");
+
+      const rejectMatric = updateStudentPersonalProfile("amara@example.test", { matricNumber: "FAKE-MATRIC" }, claimRes.state);
+      expect(rejectMatric.ok).toBe(false);
+      expect(rejectMatric.error).toBe("Provided by your institution. Contact your school for corrections.");
+
+      const rejectDept = updateStudentPersonalProfile("amara@example.test", { department: "Economics" }, claimRes.state);
+      expect(rejectDept.ok).toBe(false);
+      expect(rejectDept.error).toBe("Provided by your institution. Contact your school for corrections.");
+
+      // 4. Student updates allowed personal fields
+      const allowProfile = updateStudentPersonalProfile(
+        "amara@example.test",
+        {
+          photoUrl: "https://cdn.example.com/amara-avatar.jpg",
+          phone: "+2348031234567",
+          bio: "Passionate computer engineering student specializing in cloud infrastructure.",
+        },
+        claimRes.state
+      );
+      expect(allowProfile.ok).toBe(true);
+      expect(allowProfile.value).toEqual({
+        photoUrl: "https://cdn.example.com/amara-avatar.jpg",
+        phone: "+2348031234567",
+        bio: "Passionate computer engineering student specializing in cloud infrastructure.",
+      });
+      expect(allowProfile.state.auditLogs[0].action).toBe("UPDATE_STUDENT_PERSONAL_PROFILE");
+    });
+
+    it("handles resendStudentInvitation: permits roster manager, rejects deactivated student or lapsed entitlement", () => {
+      // 1. Authorized roster manager can resend invitation
+      const resendRes = resendStudentInvitation("roster@example.test", "caritas-uni", "roster-caritas-001", state);
+      expect(resendRes.ok).toBe(true);
+      const rec = resendRes.state.rosterRecords.find((r) => r.id === "roster-caritas-001");
+      expect(rec?.invitationStatus).toBe("sent");
+      expect(resendRes.state.auditLogs[0].action).toBe("RESEND_STUDENT_INVITATION");
+
+      // 2. Denied if student is deactivated
+      const deactState = deactivateRosterStudent("roster@example.test", "caritas-uni", "amara@example.test", "Withdrew", state).state;
+      const deactResend = resendStudentInvitation("roster@example.test", "caritas-uni", "roster-caritas-001", deactState);
+      expect(deactResend.ok).toBe(false);
+      expect(deactResend.error).toContain("deactivated");
+
+      // 3. Denied if caller lacks roster_management capability
+      const unauthResend = resendStudentInvitation("reviewer@example.test", "caritas-uni", "roster-caritas-001", state);
+      expect(unauthResend.ok).toBe(false);
+      expect(unauthResend.error).toMatch(/roster_management/i);
+    });
+
+    it("handles correctRosterStudentIdentity: requires justification, prevents student self-correction or reviewer edits, and updates active records", () => {
+      // 1. Rejects missing/empty justification reason
+      const noReason = correctRosterStudentIdentity(
+        "roster@example.test",
+        "caritas-uni",
+        "roster-caritas-001",
+        { fullName: "Amara Chidimma Okafor" },
+        "",
+        state
+      );
+      expect(noReason.ok).toBe(false);
+      expect(noReason.error).toContain("reason is required");
+
+      // 2. Rejects student self-correction even if student somehow has staff roles
+      const selfCorrection = correctRosterStudentIdentity(
+        "amara@example.test",
+        "caritas-uni",
+        "roster-caritas-001",
+        { fullName: "Amara Hacked" },
+        "Self update",
+        state
+      );
+      expect(selfCorrection.ok).toBe(false);
+      expect(selfCorrection.error).toContain("Students cannot correct their own");
+
+      // 3. Rejects reviewer without roster_management capability
+      const reviewerDeny = correctRosterStudentIdentity(
+        "reviewer@example.test",
+        "caritas-uni",
+        "roster-caritas-001",
+        { fullName: "New Name" },
+        "Reviewer attempt",
+        state
+      );
+      expect(reviewerDeny.ok).toBe(false);
+      expect(reviewerDeny.error).toContain("Reviewer or unauthorized status grants no identity-edit permission");
+
+      // 4. Authorized roster manager performs valid identity correction
+      const correctRes = correctRosterStudentIdentity(
+        "roster@example.test",
+        "caritas-uni",
+        "roster-caritas-001",
+        {
+          fullName: "Amara Chidimma Okafor",
+          matricNumber: "CARITAS/CE/2026/001-A",
+          email: "amara.okafor@example.test",
+        },
+        "Student legal surname correction per formal Academic Registry endorsement letter #REG/2026/08",
+        state
+      );
+      expect(correctRes.ok).toBe(true);
+
+      // Verify roster record updated with correction entry
+      const updatedRec = correctRes.state.rosterRecords.find((r) => r.id === "roster-caritas-001")!;
+      expect(updatedRec.fullName).toBe("Amara Chidimma Okafor");
+      expect(updatedRec.matricNumber).toBe("CARITAS/CE/2026/001-A");
+      expect(updatedRec.email).toBe("amara.okafor@example.test");
+      expect(updatedRec.corrections?.length).toBe(1);
+      expect(updatedRec.corrections?.[0].reason).toContain("formal Academic Registry endorsement");
+      expect(updatedRec.corrections?.[0].actorEmail).toBe("roster@example.test");
+
+      // Since amara was claimed in seed, active membership was also atomically updated
+      const updatedMem = correctRes.state.memberships.find((m) => m.userEmail === "amara.okafor@example.test")!;
+      expect(updatedMem).toBeDefined();
+      expect(updatedMem.userName).toBe("Amara Chidimma Okafor");
+      expect(correctRes.state.auditLogs[0].action).toBe("CORRECT_ROSTER_STUDENT_IDENTITY");
+    });
+
+    it("handles submitInstitutionalReview: verifies entitlement and department scope, blocks self-review and cross-school review", () => {
+      // 1. Ordinary reviewer submits review for a student within their department scope (Computer Engineering)
+      const reviewRes = submitInstitutionalReview(
+        "reviewer@example.test",
+        "caritas-uni",
+        "amara@example.test",
+        "2026-09",
+        1,
+        "approved",
+        "Student has demonstrated thorough practical proficiency with LAN switching and IP addressing.",
+        state
+      );
+      expect(reviewRes.ok).toBe(true);
+      const review = reviewRes.state.institutionalReviews?.[0];
+      expect(review).toBeDefined();
+      expect(review?.studentEmail).toBe("amara@example.test");
+      expect(review?.reviewerEmail).toBe("reviewer@example.test");
+      expect(review?.decision).toBe("approved");
+      expect(review?.period).toBe("2026-09");
+      expect(reviewRes.state.auditLogs[0].action).toBe("SUBMIT_INSTITUTIONAL_REVIEW");
+
+      // 2. Denied: Self-review by student
+      const selfReviewRes = submitInstitutionalReview(
+        "amara@example.test",
+        "caritas-uni",
+        "amara@example.test",
+        "2026-09",
+        1,
+        "approved",
+        "Attempting to review myself",
+        state
+      );
+      expect(selfReviewRes.ok).toBe(false);
+      expect(selfReviewRes.error).toContain("cannot review their own submissions");
+
+      // 3. Denied: Cross-school review (reviewer at Caritas reviewing LASU student)
+      const crossSchoolRes = submitInstitutionalReview(
+        "reviewer@example.test",
+        "caritas-uni",
+        "lasu-student@example.test",
+        "2026-09",
+        1,
+        "approved",
+        "Cross school attempt",
+        state
+      );
+      expect(crossSchoolRes.ok).toBe(false);
+      expect(crossSchoolRes.error).toContain("cross-school review rejected");
+
+      // 4. Denied: Institution entitlement has lapsed (LASU)
+      // Invite reviewer to LASU to test entitlement lapse
+      const lapsedState: AccountContractState = {
+        ...state,
+        memberships: [
+          ...state.memberships,
+          {
+            id: "mem-lasu-rev",
+            userEmail: "lasu-rev@example.test",
+            organizationId: "lasu-uni",
+            organizationType: "institution",
+            roles: ["reviewer"],
+            grants: [
+              {
+                id: "g-lasu-rev",
+                capability: "academic_review",
+                scope: { institutionId: "lasu-uni", department: "Computer Science" },
+                grantedBy: "system",
+                grantedAt: new Date().toISOString(),
+              },
+            ],
+            active: true,
+            joinedAt: new Date().toISOString(),
+            department: "Computer Science",
+          },
+        ],
+      };
+      const lapsedReviewRes = submitInstitutionalReview(
+        "lasu-rev@example.test",
+        "lasu-uni",
+        "lasu-student@example.test",
+        "2026-09",
+        1,
+        "approved",
+        "Review on lapsed entitlement",
+        lapsedState
+      );
+      expect(lapsedReviewRes.ok).toBe(false);
+      expect(lapsedReviewRes.error).toMatch(/lapsed|expired/i);
+
+      // 5. Denied: Empty remarks
+      const emptyRemarksRes = submitInstitutionalReview(
+        "reviewer@example.test",
+        "caritas-uni",
+        "amara@example.test",
+        "2026-09",
+        1,
+        "approved",
+        "   ",
+        state
+      );
+      expect(emptyRemarksRes.ok).toBe(false);
+      expect(emptyRemarksRes.error).toContain("remarks are mandatory");
     });
   });
 });

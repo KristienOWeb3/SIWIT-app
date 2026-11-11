@@ -9,16 +9,29 @@ create table public.institutions (
   applicant_email text not null,
   status text not null default 'pending' check (status in ('pending','approved','rejected')),
   access_expires_at timestamptz,
+  created_by_admin_email text,
+  intended_owner_email text,
+  intended_owner_name text,
+  official_contact_email text,
+  owner_claimed boolean not null default false,
+  owner_claimed_at timestamptz,
+  evidence_record text,
   created_at timestamptz not null default now()
 );
 
 create table public.memberships (
   id uuid primary key default gen_random_uuid(),
   institution_id uuid not null references public.institutions(id) on delete cascade,
-  user_id uuid unique references auth.users(id) on delete set null,
+  user_id uuid references auth.users(id) on delete set null,
   email text not null,
-  role text not null check (role in ('student','institution_admin','supervisor')),
+  role text not null check (role in ('student','institution_admin','supervisor','reviewer')),
   student_number text,
+  full_name text,
+  department text,
+  session text,
+  course text,
+  claim_status text not null default 'eligible' check (claim_status in ('eligible','claimed','deactivated')),
+  invitation_status text not null default 'sent' check (invitation_status in ('not_sent','sent','delivered','failed','claimed','revoked')),
   active boolean not null default true,
   created_at timestamptz not null default now(),
   unique (institution_id, email)
@@ -100,10 +113,50 @@ create table public.institution_entitlements (
   updated_at timestamptz not null default now()
 );
 
+create table public.team_payments (
+  id uuid primary key default gen_random_uuid(),
+  institution_id uuid not null references public.institutions(id) on delete cascade,
+  amount_kobo bigint not null check (amount_kobo > 0),
+  currency text not null default 'NGN' check (currency = 'NGN'),
+  payment_method text not null,
+  received_date date not null,
+  receipt_reference text not null unique,
+  recording_admin_email text not null,
+  access_period_days integer not null default 365,
+  starts_at timestamptz not null,
+  expires_at timestamptz not null,
+  notes text,
+  created_at timestamptz not null default now()
+);
+
+create table public.institutional_reviews (
+  id uuid primary key default gen_random_uuid(),
+  institution_id uuid not null references public.institutions(id) on delete cascade,
+  student_membership_id uuid not null references public.memberships(id) on delete cascade,
+  period text not null,
+  record_version integer not null default 1,
+  decision text not null check (decision in ('approved','needs_changes')),
+  remarks text not null,
+  reviewer_email text not null,
+  reviewer_name text not null,
+  reviewed_at timestamptz not null default now()
+);
+
+create table public.student_identity_corrections (
+  id uuid primary key default gen_random_uuid(),
+  institution_id uuid not null references public.institutions(id) on delete cascade,
+  student_membership_id uuid not null references public.memberships(id) on delete cascade,
+  actor_email text not null,
+  reason text not null,
+  old_values jsonb not null,
+  new_values jsonb not null,
+  corrected_at timestamptz not null default now()
+);
+
 -- Called only after the server independently queries OPay and matches the stored
 -- reference, order number, amount and currency. The institution row lock makes
 -- concurrent callbacks and early renewals apply exactly once in order.
-create function public.settle_opay_payment(payment_reference text, provider_order_no text)
+create or replace function public.settle_opay_payment(payment_reference text, provider_order_no text)
 returns void language plpgsql security invoker set search_path = '' as $$
 declare
   attempt public.payment_attempts%rowtype;
@@ -139,11 +192,74 @@ $$;
 revoke all on function public.settle_opay_payment(text, text) from public, anon, authenticated;
 grant execute on function public.settle_opay_payment(text, text) to service_role;
 
+-- Called when platform admin records a direct team payment.
+-- Locks the institution row, preserves remaining paid time on early renewal,
+-- updates entitlements and inserts payment audit record.
+create or replace function public.settle_team_payment(
+  p_institution_id uuid,
+  p_amount_kobo bigint,
+  p_currency text,
+  p_payment_method text,
+  p_received_date date,
+  p_receipt_reference text,
+  p_recording_admin_email text,
+  p_access_period_days integer default 365,
+  p_notes text default null
+)
+returns uuid language plpgsql security invoker set search_path = '' as $$
+declare
+  current_expiry timestamptz;
+  period_start timestamptz;
+  period_end timestamptz;
+  new_payment_id uuid;
+begin
+  if p_amount_kobo <= 0 then
+    raise exception 'Amount must be positive';
+  end if;
+  if p_currency <> 'NGN' then
+    raise exception 'Currency must be NGN';
+  end if;
+  perform 1 from public.institutions where id = p_institution_id for update;
+  if not found then
+    raise exception 'Institution not found';
+  end if;
+  select expires_at into current_expiry from public.institution_entitlements
+    where institution_id = p_institution_id;
+  period_start := greatest(now(), coalesce(current_expiry, now()));
+  period_end := period_start + (p_access_period_days || ' days')::interval;
+
+  insert into public.team_payments (
+    institution_id, amount_kobo, currency, payment_method, received_date,
+    receipt_reference, recording_admin_email, access_period_days, starts_at, expires_at, notes
+  ) values (
+    p_institution_id, p_amount_kobo, p_currency, p_payment_method, p_received_date,
+    p_receipt_reference, p_recording_admin_email, p_access_period_days, period_start, period_end, p_notes
+  ) returning id into new_payment_id;
+
+  insert into public.institution_entitlements (institution_id, starts_at, expires_at)
+    values (p_institution_id, period_start, period_end)
+    on conflict (institution_id) do update set
+      starts_at = excluded.starts_at, expires_at = excluded.expires_at, updated_at = now();
+
+  update public.institutions set access_expires_at = period_end
+    where id = p_institution_id;
+
+  return new_payment_id;
+end;
+$$;
+revoke all on function public.settle_team_payment(uuid, bigint, text, text, date, text, text, integer, text) from public, anon, authenticated;
+grant execute on function public.settle_team_payment(uuid, bigint, text, text, date, text, text, integer, text) to service_role;
+
 create index idx_memberships_institution_role on public.memberships(institution_id,role);
+create index idx_memberships_student_number on public.memberships(institution_id, student_number);
 create index idx_workplaces_institution_verified on public.workplaces(institution_id,verified_at);
 create index idx_placements_student on public.placements(student_membership_id);
 create index idx_entries_student_date on public.entries(student_membership_id,entry_date desc);
 create index idx_attachments_entry on public.attachments(entry_id);
+create index idx_team_payments_institution on public.team_payments(institution_id);
+create index idx_institutional_reviews_student on public.institutional_reviews(student_membership_id);
+create index idx_institutional_reviews_institution on public.institutional_reviews(institution_id);
+create index idx_identity_corrections_student on public.student_identity_corrections(student_membership_id);
 
 alter table public.institutions enable row level security;
 alter table public.memberships enable row level security;
@@ -153,6 +269,59 @@ alter table public.entries enable row level security;
 alter table public.attachments enable row level security;
 alter table public.payment_attempts enable row level security;
 alter table public.institution_entitlements enable row level security;
+alter table public.team_payments enable row level security;
+alter table public.institutional_reviews enable row level security;
+alter table public.student_identity_corrections enable row level security;
+
+-- Supervisor weekly review by WhatsApp/SMS link (see lib/review-links.ts and lib/whatsapp.ts).
+-- Only the SHA-256 digest of the link token is stored; the raw token lives in the sent message.
+create table public.supervisor_contacts (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  phone_e164 text not null check (phone_e164 ~ '^\+234[789][01][0-9]{8}$'),
+  channel text not null default 'whatsapp' check (channel in ('whatsapp','sms')),
+  phone_verified_at timestamptz,
+  opted_out_at timestamptz,
+  saved_signature_path text,
+  signature_saved_at timestamptz,
+  updated_at timestamptz not null default now()
+);
+
+create table public.review_links (
+  id uuid primary key default gen_random_uuid(),
+  supervisor_user_id uuid not null references auth.users(id) on delete cascade,
+  token_hash text not null unique check (token_hash ~ '^[a-f0-9]{64}$'),
+  issued_at timestamptz not null default now(),
+  expires_at timestamptz not null,
+  status text not null default 'open' check (status in ('open','closed','superseded','expired')),
+  reminders_sent integer not null default 0,
+  last_sent_at timestamptz not null default now(),
+  escalated_at timestamptz
+);
+create unique index review_links_one_open_per_supervisor on public.review_links (supervisor_user_id) where status = 'open';
+
+create table public.review_link_items (
+  link_id uuid not null references public.review_links(id) on delete cascade,
+  placement_id uuid not null references public.placements(id) on delete cascade,
+  week_start date not null,
+  decision text check (decision in ('approved','returned')),
+  decided_at timestamptz,
+  primary key (link_id, placement_id, week_start)
+);
+
+create table public.review_messages (
+  id uuid primary key default gen_random_uuid(),
+  link_id uuid references public.review_links(id) on delete set null,
+  kind text not null check (kind in ('weekly_digest','reminder','student_nudge','desk_escalation')),
+  channel text not null check (channel in ('whatsapp','sms','desk')),
+  provider_message_id text,
+  status text not null default 'queued' check (status in ('queued','sent','delivered','read','failed')),
+  created_at timestamptz not null default now()
+);
+
+alter table public.supervisor_contacts enable row level security;
+alter table public.review_links enable row level security;
+alter table public.review_link_items enable row level security;
+alter table public.review_messages enable row level security;
 
 -- No anon/authenticated table grants. Next.js API routes are the sole data gateway.
 revoke all on all tables in schema public from anon, authenticated;

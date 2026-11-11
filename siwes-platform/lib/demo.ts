@@ -1,4 +1,5 @@
 /** Fictional, browser-local presentation data. No action here contacts a server. */
+import { DAILY_ENTRY_MAX_CHARS } from "./entry-limits";
 import { isSupervisionInvitation, placementForWorkDate, refreshSupervisionPlacements, type SupervisionInvitation, type SupervisionPlacement, type SupervisionAttempt } from "./supervision";
 
 export interface DemoWorkplace {
@@ -254,7 +255,7 @@ export function reduceDemo(state: DemoState, action: DemoAction): DemoState {
     }
     case "SAVE_ENTRY": {
       const placement = placementForWorkDate(state, date);
-      if (state.completion.status === "complete" || !placement && state.placement.status !== "none" || date > today || !action.summary.trim() || action.summary.trim().length > 800) return state;
+      if (state.completion.status === "complete" || !placement && state.placement.status !== "none" || date > today || !action.summary.trim() || action.summary.trim().length > DAILY_ENTRY_MAX_CHARS) return state;
       const existing = state.entries.find((item) => item.date === date);
       if (existing && !["draft", "needs_changes"].includes(existing.status)) return state;
       const entry: DemoEntry = { date, summary: action.summary.trim(), skills: action.skills.trim(), status: "draft", ...(existing?.assignmentId || placement?.id ? { assignmentId: existing?.assignmentId || placement?.id } : {}) };

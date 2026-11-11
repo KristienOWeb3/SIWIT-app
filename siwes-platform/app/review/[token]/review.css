@@ -1,0 +1,40 @@
+.rv-shell{min-height:100vh;background:#fffef2;padding:20px 16px 48px;max-width:640px;margin:0 auto;color:#111927}
+.rv-head{padding:8px 4px 18px}
+.rv-head h1{margin:6px 0 4px;font-size:28px;letter-spacing:-.04em}
+.rv-head p{margin:0 0 6px;color:#3d5560}
+.rv-head small,.rv-muted{color:#687c81;font-size:12px}
+.rv-brand{font-weight:900;letter-spacing:.18em;font-size:11px;color:#183545}
+.rv-card{background:#e3edf0;border:1px solid #9fb3ba;border-radius:18px;padding:18px;margin-bottom:16px}
+.rv-card h2{margin:0 0 8px;font-size:20px}
+.rv-done{background:#eef5ef}
+.rv-row{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+.rv-row small{display:block;color:#5c6e71;font-size:12px;margin-top:3px}
+.rv-pill{border:1px solid #a7c4d0;background:#cce1eb;color:#2d6077;border-radius:8px;padding:5px 10px;font-size:11px;white-space:nowrap}
+.rv-pill.approved{background:#d7eddf;color:#24664a;border-color:#a4cfb3}
+.rv-pill.returned{background:#f4e9c9;color:#755b26;border-color:#d6c390}
+.rv-days{list-style:none;padding:0;margin:14px 0}
+.rv-days li{border-top:1px solid #bfd0d3;padding:12px 0}
+.rv-day-head{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.rv-days blockquote{margin:8px 0 4px;padding:9px 12px;background:#f7faf7;border-left:3px solid #6b929b;border-radius:0 10px 10px 0;font-size:14px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
+.rv-days small{color:#5c6e71;font-size:12px}
+.rv-present{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:700;min-height:36px}
+.rv-present input,.rv-remember input{width:20px;height:20px}
+.rv-tabs{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:6px 0 14px}
+.rv-tabs button{min-height:44px;border:1px solid #9fb3ba;background:#f7faf7;border-radius:11px;font-weight:700;font-size:13px;color:#2d4b55}
+.rv-tabs button[aria-selected=true]{background:#333934;color:#fff;border-color:#333934}
+.rv-label{display:flex;flex-direction:column;gap:6px;font-weight:700;font-size:12px;color:#37525b}
+.rv-label textarea{min-height:88px;border:1px solid #aec5cb;background:#fffef8;border-radius:10px;padding:12px;font:inherit;font-size:15px;resize:vertical}
+.rv-chips{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.rv-chips button{border:1px solid #bdd0d2;background:#dbe9ea;color:#31555b;border-radius:16px;padding:7px 11px;font-size:12px}
+.rv-sign{display:flex;align-items:center;justify-content:space-between;gap:12px;background:#fffef8;border:1px dashed #9fb3ba;border-radius:12px;padding:10px 12px;margin:10px 0}
+.rv-sign img{height:54px;max-width:60%;object-fit:contain}
+.rv-link{border:0;background:transparent;color:#1870b5;font-weight:800;font-size:13px;min-height:40px}
+.rv-remember{display:flex;gap:8px;align-items:flex-start;font-size:12px;color:#3d5560;margin:4px 0 10px}
+.rv-primary{width:100%;min-height:52px;border:0;border-radius:14px;background:#24664a;color:#fff;font-weight:800;font-size:16px;margin-top:6px}
+.rv-primary.rv-return{background:#8e5a1f}
+.rv-primary:disabled{opacity:.45}
+.rv-warn{background:#f3dddd;color:#8e4142;border-radius:10px;padding:10px 12px;font-size:13px}
+/* Signatures are black ink: keep their box paper-coloured in both themes. */
+.rv-sign{background:#fffef8}
+@media (prefers-color-scheme:dark){html:has(.rv-shell),body:has(.rv-shell){background:#1b1f1c}.rv-shell{background:#1b1f1c}.rv-head,.rv-card{color:#eef2ec}.rv-card{background:#26302f;border-color:#41524f}.rv-done{background:#233027}.rv-head p,.rv-label,.rv-remember{color:#c6d3cf}.rv-days blockquote,.rv-label textarea,.rv-tabs button{background:#1f2624;color:#eef2ec}.rv-tabs button[aria-selected=true]{background:#e3edf0;color:#111927;border-color:#e3edf0}.rv-brand{color:#9fc4d4}}
+.rv-shell .signature-dialog{color:#111927}

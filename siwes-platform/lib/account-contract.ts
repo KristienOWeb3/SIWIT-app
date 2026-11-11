@@ -13,6 +13,30 @@
  * - Last owner protection and race-condition safety
  */
 
+import { DAILY_ENTRY_MAX_CHARS } from "./entry-limits";
+import {
+  TemplateDefinition,
+  TemplateLifecycleStatus,
+  TemplateApprovalStatus,
+  AssessmentConfig,
+  TemplateSection,
+  TemplateBranding,
+  TemplateSourceReference,
+  CARITAS_V1_TEMPLATE,
+  SIWIT_STANDARD_V1_TEMPLATE,
+  APEX_TECH_V1_TEMPLATE,
+} from "./template-registry";
+
+export type {
+  TemplateDefinition,
+  TemplateLifecycleStatus,
+  TemplateApprovalStatus,
+  AssessmentConfig,
+  TemplateSection,
+  TemplateBranding,
+  TemplateSourceReference,
+};
+
 export type VerificationState = "pending" | "returned" | "verified" | "rejected" | "suspended";
 
 export type EntityType = "institution" | "business";
@@ -192,6 +216,8 @@ export interface EntityInspectionMetadata {
   applicantAuthority?: string;
   schoolDomain?: string;
   institutionAuthorityRecord?: string;
+  intendedOwnerName?: string;
+  officialContactEmail?: string;
   flaggedDuplicate?: boolean;
   duplicateNotes?: string;
 }
@@ -208,6 +234,13 @@ export interface Organization {
   capacityLimit?: number;
   published?: boolean;
   metadata?: EntityInspectionMetadata;
+  createdByAdminEmail?: string;
+  intendedOwnerEmail?: string;
+  intendedOwnerName?: string;
+  officialContactEmail?: string;
+  ownerClaimed?: boolean;
+  ownerClaimedAt?: string;
+  assignedTemplateId?: string;
 }
 
 export interface SupervisorAssignment {
@@ -273,7 +306,7 @@ export interface DailyEntry {
   id: string;
   studentEmail: string;
   date: string; // YYYY-MM-DD
-  summary: string; // up to 800 chars
+  summary: string; // up to DAILY_ENTRY_MAX_CHARS (500) characters
   skills: string;
   status: "draft" | "submitted" | "needs_changes" | "approved";
   version: number;
@@ -313,34 +346,89 @@ export interface Placement {
   decidedAt?: string;
   decidedBy?: string;
   maxCapacity?: number;
+  pinnedTemplateId?: string;
+  pinnedTemplateVersion?: number;
+}
+
+export interface StudentIdentityCorrection {
+  actorEmail: string;
+  timestamp: string;
+  reason: string;
+  oldValues: {
+    fullName?: string;
+    matricNumber?: string;
+    email?: string;
+    department?: string;
+    course?: string;
+    session?: string;
+  };
+  newValues: {
+    fullName?: string;
+    matricNumber?: string;
+    email?: string;
+    department?: string;
+    course?: string;
+    session?: string;
+  };
 }
 
 export interface StudentRosterRecord {
+  id?: string; // stable record ID
+  fullName?: string; // school-provided, mandatory
   email: string;
-  matricNumber: string;
+  matricNumber: string; // school-provided, mandatory
   department: string;
+  course?: string;
   session: string;
   institutionId: string;
   status: "eligible" | "deactivated" | "claimed";
   deactivatedReason?: string;
+  invitationStatus?: "unsent" | "sent" | "failed" | "claimed" | "revoked";
+  invitationDeliveryError?: string;
+  claimedByUserId?: string;
+  claimedAt?: string;
+  corrections?: StudentIdentityCorrection[];
+  pinnedTemplateId?: string;
+  pinnedTemplateVersion?: number;
 }
 
-export interface InstitutionTemplate {
-  id: string;
-  institutionId: string;
-  version: number;
-  status: "draft" | "published" | "retired";
-  publisherEmail?: string;
-  publishedAt?: string;
-  layout: Record<string, unknown>;
-}
+export type InstitutionTemplate = TemplateDefinition;
 
 export interface InstitutionEntitlement {
   institutionId: string;
   status: "active" | "inactive" | "expired";
   startedAt?: string;
   expiresAt?: string;
-  provider: "OPay simulation";
+  provider: "OPay simulation" | "Team payment" | "opay" | string;
+}
+
+export interface TeamPaymentRecord {
+  id: string;
+  institutionId: string;
+  amount: number; // NGN
+  currency: "NGN";
+  paymentMethod: "bank_transfer" | "direct_deposit" | "cheque" | "pos" | "other";
+  receivedDate: string; // YYYY-MM-DD
+  receiptReference: string;
+  recordingAdminEmail: string;
+  recordedAt: string; // ISO
+  accessPeriodDays: number; // default 365
+  startsAt: string; // ISO
+  expiresAt: string; // ISO
+  notes?: string;
+}
+
+export interface InstitutionalReviewRecord {
+  id: string;
+  institutionId: string;
+  studentEmail: string;
+  period: string; // e.g. "week-1" or "final"
+  recordVersion: number;
+  decision: "approved" | "needs_changes";
+  remarks: string;
+  reviewerEmail: string;
+  reviewerName: string;
+  reviewedAt: string;
 }
 
 export interface Invitation {
@@ -405,6 +493,8 @@ export interface AccountContractState {
   rosterRecords: StudentRosterRecord[];
   templates: InstitutionTemplate[];
   entitlements: InstitutionEntitlement[];
+  teamPayments: TeamPaymentRecord[];
+  institutionalReviews?: InstitutionalReviewRecord[];
   announcements?: InstitutionAnnouncement[];
   visitingRecords?: InstitutionVisitRecord[];
   auditLogs: AuditLogEntry[];
@@ -558,6 +648,7 @@ export function checkPermission(
       const institutionOwnerCaps: InstitutionCapability[] = [
         "staff_access_management",
         "template_publish",
+        "template_edit",
         "billing_management",
         "transfer_ownership",
         "roster_management",
@@ -859,10 +950,23 @@ export function checkInstitutionEntitlementAccess(
   }
 
   const entitlement = state.entitlements.find((e) => e.institutionId === orgId);
-  const isLapsed = !entitlement || entitlement.status === "expired" || entitlement.status === "inactive";
+  const now = Date.now();
+  const isExpiredByDate = Boolean(entitlement?.expiresAt && new Date(entitlement.expiresAt).getTime() <= now);
+  const isLapsed = !entitlement || entitlement.status === "expired" || entitlement.status === "inactive" || isExpiredByDate;
 
   if (isLapsed) {
     if (actionType === "billing_manage" || actionType === "account_recovery" || actionType === "staff_revoke") {
+      return { allowed: true };
+    }
+    const normActor = normalizeEmail(actorEmail);
+    const isStudent =
+      state.memberships.some(
+        (m) => normalizeEmail(m.userEmail) === normActor && m.roles.includes("student") && m.organizationId === orgId
+      ) ||
+      state.rosterRecords.some(
+        (r) => normalizeEmail(r.email) === normActor && r.institutionId === orgId
+      );
+    if (isStudent && actionType === "export_records") {
       return { allowed: true };
     }
     return {
@@ -1685,6 +1789,11 @@ export function requestPlacement(
     return { ok: false, error: "Student is not in active roster or is deactivated", state };
   }
 
+  const org = state.organizations.find((o) => o.id === rosterRecord.institutionId);
+  const pinnedTemplateId = rosterRecord.pinnedTemplateId || org?.assignedTemplateId || "tmpl-siwit-standard-v1";
+  const tmpl = state.templates.find((t) => t.id === pinnedTemplateId);
+  const pinnedTemplateVersion = rosterRecord.pinnedTemplateVersion || tmpl?.version || 1;
+
   const placement: Placement = {
     id: `place-${Date.now()}-${normStudent}`,
     studentEmail: normStudent,
@@ -1694,6 +1803,8 @@ export function requestPlacement(
     status: "desired",
     requestedAt: nowIso(),
     maxCapacity: business.capacityLimit ?? 10,
+    pinnedTemplateId,
+    pinnedTemplateVersion,
   };
 
   return {
@@ -1900,8 +2011,8 @@ export function submitDailyEntry(
 ): ContractResult {
   const normStudent = normalizeEmail(studentEmail);
 
-  if (summary.trim().length > 800) {
-    return { ok: false, error: "Daily entry summary cannot exceed 800 characters", state };
+  if (summary.trim().length > DAILY_ENTRY_MAX_CHARS) {
+    return { ok: false, error: `Daily entry summary cannot exceed ${DAILY_ENTRY_MAX_CHARS} characters`, state };
   }
 
   // Active placement check
@@ -2322,6 +2433,272 @@ export interface SignUpDetails {
   personallySupervises?: boolean;
 }
 
+export function adminAddInstitution(
+  adminEmail: string,
+  input: {
+    name: string;
+    officialContactEmail: string;
+    intendedOwnerEmail: string;
+    intendedOwnerName: string;
+    domain?: string;
+    evidenceRecord?: string;
+  },
+  state: AccountContractState
+): ContractResult {
+  const normAdmin = normalizeEmail(adminEmail);
+  const isAdmin =
+    normAdmin === "admin@siwit.test" ||
+    state.memberships.some(
+      (m) => normalizeEmail(m.userEmail) === normAdmin && m.roles.includes("platform_admin") && m.active
+    );
+  if (!isAdmin) {
+    return { ok: false, error: "Only platform administrators can add institutions", state };
+  }
+
+  const schoolName = input.name?.trim();
+  if (!schoolName || schoolName.length < 3 || schoolName.length > 160) {
+    return { ok: false, error: "School name must be between 3 and 160 characters", state };
+  }
+
+  const normContact = normalizeEmail(input.officialContactEmail || "");
+  if (!normContact || !normContact.includes("@")) {
+    return { ok: false, error: "A valid official contact email is required", state };
+  }
+
+  const normIntendedOwner = normalizeEmail(input.intendedOwnerEmail || "");
+  if (!normIntendedOwner || !normIntendedOwner.includes("@")) {
+    return { ok: false, error: "A valid intended school administrator email is required", state };
+  }
+
+  const intendedName = input.intendedOwnerName?.trim();
+  if (!intendedName || intendedName.length < 2) {
+    return { ok: false, error: "Intended school administrator name is required", state };
+  }
+
+  const normLowerName = schoolName.toLowerCase();
+  const nameDuplicate = state.organizations.some(
+    (o) => o.type === "institution" && o.name.trim().toLowerCase() === normLowerName
+  );
+  if (nameDuplicate) {
+    return { ok: false, error: `An institution named "${schoolName}" already exists`, state };
+  }
+
+  const normDomain = input.domain?.trim().toLowerCase();
+  if (normDomain) {
+    const domainDuplicate = state.organizations.some(
+      (o) => o.type === "institution" && o.metadata?.schoolDomain?.trim().toLowerCase() === normDomain
+    );
+    if (domainDuplicate) {
+      return { ok: false, error: `An institution with domain "${input.domain?.trim()}" already exists`, state };
+    }
+  }
+
+  const newOrgId = `institution-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
+  const hasEvidence = Boolean(input.evidenceRecord?.trim());
+  const verificationStatus: VerificationState = hasEvidence ? "verified" : "pending";
+  const verificationHistory: VerificationRecord[] = hasEvidence
+    ? [
+        {
+          adminEmail: normAdmin,
+          decision: "verified",
+          reason: "Platform administrator verified institution authority record upon administrative creation",
+          evidence: input.evidenceRecord!.trim(),
+          timestamp: nowIso(),
+        },
+      ]
+    : [];
+
+  const newOrg: Organization = {
+    id: newOrgId,
+    name: schoolName,
+    type: "institution",
+    ownerEmail: normIntendedOwner,
+    createdByAdminEmail: normAdmin,
+    intendedOwnerEmail: normIntendedOwner,
+    intendedOwnerName: intendedName,
+    officialContactEmail: normContact,
+    ownerClaimed: false,
+    verificationStatus,
+    verificationHistory,
+    units: [],
+    departments: ["General"],
+    published: hasEvidence,
+    metadata: {
+      officialContactEmail: normContact,
+      schoolDomain: input.domain?.trim(),
+      institutionAuthorityRecord: input.evidenceRecord?.trim(),
+      intendedOwnerName: intendedName,
+      applicantAuthority: intendedName,
+    },
+  };
+
+  const ownerToken = `tok-owner-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
+  const ownerInvitation: Invitation = {
+    id: `inv-owner-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+    organizationId: newOrgId,
+    recipientEmail: normIntendedOwner,
+    recipientName: intendedName,
+    inviterEmail: normAdmin,
+    role: "institution_owner",
+    capabilities: [
+      "staff_access_management",
+      "template_publish",
+      "billing_management",
+      "transfer_ownership",
+      "roster_management",
+    ],
+    scope: { institutionId: newOrgId },
+    token: ownerToken,
+    expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
+    status: "pending",
+  };
+
+  return {
+    ok: true,
+    value: { orgId: newOrgId, token: ownerToken, organization: newOrg },
+    state: {
+      ...state,
+      organizations: [...state.organizations, newOrg],
+      invitations: [...state.invitations, ownerInvitation],
+      auditLogs: [
+        {
+          id: `audit-${Date.now()}`,
+          actorEmail: adminEmail,
+          action: "ADMIN_ADD_INSTITUTION",
+          details: {
+            orgId: newOrgId,
+            name: schoolName,
+            officialContactEmail: normContact,
+            intendedOwnerEmail: normIntendedOwner,
+            intendedOwnerName: intendedName,
+            domain: input.domain,
+            verified: hasEvidence,
+          },
+          timestamp: nowIso(),
+        },
+        ...state.auditLogs,
+      ],
+    },
+  };
+}
+
+export function claimInstitutionOwner(
+  ownerEmail: string,
+  orgId: string,
+  state: AccountContractState
+): ContractResult {
+  const normOwner = normalizeEmail(ownerEmail);
+  const org = state.organizations.find((o) => o.id === orgId);
+  if (!org) {
+    return { ok: false, error: "Institution not found", state };
+  }
+
+  if (org.type !== "institution") {
+    return { ok: false, error: "Organization is not an institution", state };
+  }
+
+  if (org.verificationStatus === "suspended" || org.verificationStatus === "rejected") {
+    return { ok: false, error: `Institution is currently ${org.verificationStatus}. Cannot claim ownership.`, state };
+  }
+
+  const intended = normalizeEmail(org.intendedOwnerEmail || org.ownerEmail);
+  if (intended !== normOwner) {
+    return { ok: false, error: "Claimant email does not match intended institution owner", state };
+  }
+
+  if (org.ownerClaimed) {
+    return { ok: false, error: "Institution ownership has already been claimed", state };
+  }
+
+  const updatedOrgs = state.organizations.map((o) =>
+    o.id === orgId
+      ? {
+          ...o,
+          ownerEmail: normOwner,
+          ownerClaimed: true,
+          ownerClaimedAt: nowIso(),
+        }
+      : o
+  );
+
+  const updatedInvitations = state.invitations.map((i) =>
+    i.organizationId === orgId &&
+    normalizeEmail(i.recipientEmail) === normOwner &&
+    i.role === "institution_owner" &&
+    i.status === "pending"
+      ? { ...i, status: "accepted" as const }
+      : i
+  );
+
+  const ownerCapabilities: Capability[] = [
+    "staff_access_management",
+    "template_publish",
+    "billing_management",
+    "transfer_ownership",
+    "roster_management",
+  ];
+
+  const ownerGrants: Grant[] = ownerCapabilities.map((cap) => ({
+    id: `g-io-${Date.now()}-${cap}`,
+    capability: cap,
+    scope: { institutionId: orgId },
+    grantedBy: "system",
+    grantedAt: nowIso(),
+  }));
+
+  const existingMem = state.memberships.find(
+    (m) => normalizeEmail(m.userEmail) === normOwner && m.organizationId === orgId
+  );
+
+  let updatedMemberships: Membership[];
+  if (existingMem) {
+    updatedMemberships = state.memberships.map((m) =>
+      m.id === existingMem.id
+        ? {
+            ...m,
+            roles: Array.from(new Set([...m.roles, "institution_owner" as RolePreset])),
+            grants: [...m.grants, ...ownerGrants],
+            active: true,
+            userName: org.intendedOwnerName || m.userName,
+          }
+        : m
+    );
+  } else {
+    const newOwnerMem: Membership = {
+      id: `mem-owner-${Date.now()}-${normOwner}`,
+      userEmail: normOwner,
+      userName: org.intendedOwnerName || normOwner,
+      organizationId: orgId,
+      organizationType: "institution",
+      roles: ["institution_owner"],
+      grants: ownerGrants,
+      active: true,
+      joinedAt: nowIso(),
+    };
+    updatedMemberships = [...state.memberships, newOwnerMem];
+  }
+
+  return {
+    ok: true,
+    state: {
+      ...state,
+      organizations: updatedOrgs,
+      invitations: updatedInvitations,
+      memberships: updatedMemberships,
+      auditLogs: [
+        {
+          id: `audit-${Date.now()}`,
+          actorEmail: ownerEmail,
+          action: "CLAIM_INSTITUTION_OWNER",
+          details: { orgId, ownerEmail: normOwner },
+          timestamp: nowIso(),
+        },
+        ...state.auditLogs,
+      ],
+    },
+  };
+}
+
 export function signUpAccount(
   email: string,
   entityType: EntityType,
@@ -2474,10 +2851,24 @@ export function claimInvitation(
     i.id === invitation.id ? { ...i, status: "accepted" as const } : i
   );
 
+  const updatedOrganizations = invitation.role === "institution_owner"
+    ? state.organizations.map((o) =>
+        o.id === org.id
+          ? {
+              ...o,
+              ownerEmail: normEmail,
+              ownerClaimed: true,
+              ownerClaimedAt: nowIso(),
+            }
+          : o
+      )
+    : state.organizations;
+
   return {
     ok: true,
     state: {
       ...state,
+      organizations: updatedOrganizations,
       memberships: existingMember
         ? state.memberships.map((member) => member.id === existingMember.id ? { ...newMem, id: member.id, joinedAt: member.joinedAt } : member)
         : [...state.memberships, newMem],
@@ -2498,15 +2889,33 @@ export function claimInvitation(
 
 export function claimRosterRecord(
   studentEmail: string,
-  matricNumber: string,
-  state: AccountContractState
+  recordIdOrMatric?: string | AccountContractState,
+  possibleState?: AccountContractState
 ): ContractResult {
-  const normEmail = normalizeEmail(studentEmail);
-  const normMatric = matricNumber.trim().toUpperCase();
+  let state: AccountContractState;
+  let identifier: string | undefined;
 
-  const record = state.rosterRecords.find(
-    (r) => normalizeEmail(r.email) === normEmail && r.matricNumber.trim().toUpperCase() === normMatric
-  );
+  if (typeof recordIdOrMatric === "object" && recordIdOrMatric !== null && possibleState === undefined) {
+    state = recordIdOrMatric as AccountContractState;
+    identifier = undefined;
+  } else {
+    identifier = typeof recordIdOrMatric === "string" ? recordIdOrMatric : undefined;
+    state = possibleState!;
+  }
+
+  const normEmail = normalizeEmail(studentEmail);
+
+  let record: StudentRosterRecord | undefined;
+  if (identifier) {
+    const normId = identifier.trim().toUpperCase();
+    record = state.rosterRecords.find(
+      (r) =>
+        normalizeEmail(r.email) === normEmail &&
+        (r.id === identifier.trim() || r.matricNumber.trim().toUpperCase() === normId)
+    );
+  } else {
+    record = state.rosterRecords.find((r) => normalizeEmail(r.email) === normEmail);
+  }
 
   if (!record) {
     return { ok: false, error: "No matching student roster record found", state };
@@ -2516,47 +2925,166 @@ export function claimRosterRecord(
     return { ok: false, error: "Student roster record has been deactivated by institution", state };
   }
 
-  const org = state.organizations.find((o) => o.id === record.institutionId);
+  const org = state.organizations.find((o) => o.id === record!.institutionId);
   if (!org || org.verificationStatus !== "verified") {
     return { ok: false, error: "Institution is not verified", state };
   }
 
-  const studentMem: Membership = {
-    id: `mem-student-${Date.now()}`,
-    userEmail: normEmail,
-    organizationId: record.institutionId,
-    organizationType: "institution",
-    roles: ["student"],
-    grants: [
-      {
-        id: `grant-student-${Date.now()}`,
-        capability: "submit_work",
-        scope: { institutionId: record.institutionId, studentId: normEmail },
-        grantedBy: "system-roster",
-        grantedAt: nowIso(),
-      },
-    ],
-    active: true,
-    joinedAt: nowIso(),
-    department: record.department,
-  };
+  // Legacy student records missing full name cannot be claimed without the school completing it; student cannot fabricate defaults
+  if (!record.fullName || !record.fullName.trim()) {
+    return {
+      ok: false,
+      error: "Legacy student record is missing full name. Must be completed by your institution before claiming.",
+      state,
+    };
+  }
+
+  // Student CANNOT override or modify full name or matric number: they come directly from record!
+  const studentFullName = record.fullName.trim();
+
+  const existingMem = state.memberships.find(
+    (m) => normalizeEmail(m.userEmail) === normEmail && m.organizationId === record!.institutionId
+  );
+
+  let updatedMemberships: Membership[];
+  if (existingMem) {
+    updatedMemberships = state.memberships.map((m) =>
+      m.id === existingMem.id
+        ? {
+            ...m,
+            userName: studentFullName,
+            roles: Array.from(new Set([...m.roles, "student" as RolePreset])),
+            active: true,
+            department: record!.department,
+          }
+        : m
+    );
+  } else {
+    const studentMem: Membership = {
+      id: `mem-student-${Date.now()}-${normEmail}`,
+      userEmail: normEmail,
+      userName: studentFullName,
+      organizationId: record.institutionId,
+      organizationType: "institution",
+      roles: ["student"],
+      grants: [
+        {
+          id: `grant-student-${Date.now()}`,
+          capability: "submit_work",
+          scope: { institutionId: record.institutionId, studentId: normEmail },
+          grantedBy: "system-roster",
+          grantedAt: nowIso(),
+        },
+        {
+          id: `grant-student-att-${Date.now()}`,
+          capability: "claim_attendance",
+          scope: { institutionId: record.institutionId, studentId: normEmail },
+          grantedBy: "system-roster",
+          grantedAt: nowIso(),
+        },
+        {
+          id: `grant-student-exp-${Date.now()}`,
+          capability: "export_records",
+          scope: { institutionId: record.institutionId, studentId: normEmail },
+          grantedBy: "system-roster",
+          grantedAt: nowIso(),
+        },
+      ],
+      active: true,
+      joinedAt: nowIso(),
+      department: record.department,
+    };
+    updatedMemberships = [...state.memberships, studentMem];
+  }
 
   const updatedRoster = state.rosterRecords.map((r) =>
-    r.email === record.email ? { ...r, status: "claimed" as const } : r
+    r.id === record!.id || (r.email === record!.email && r.institutionId === record!.institutionId)
+      ? {
+          ...r,
+          status: "claimed" as const,
+          invitationStatus: "claimed" as const,
+          claimedByUserId: normEmail,
+          claimedAt: nowIso(),
+        }
+      : r
   );
 
   return {
     ok: true,
     state: {
       ...state,
-      memberships: [...state.memberships, studentMem],
+      memberships: updatedMemberships,
       rosterRecords: updatedRoster,
       auditLogs: [
         {
           id: `audit-${Date.now()}`,
           actorEmail: studentEmail,
           action: "CLAIM_ROSTER_RECORD",
-          details: { matricNumber: normMatric, institutionId: record.institutionId },
+          details: {
+            recordId: record.id,
+            matricNumber: record.matricNumber,
+            fullName: studentFullName,
+            institutionId: record.institutionId,
+          },
+          timestamp: nowIso(),
+        },
+        ...state.auditLogs,
+      ],
+    },
+  };
+}
+
+export function updateStudentPersonalProfile(
+  studentEmail: string,
+  updates: Record<string, unknown>,
+  state: AccountContractState
+): ContractResult {
+  const normStudent = normalizeEmail(studentEmail);
+
+  // Student cannot create, overwrite or change school-controlled fields through profile editing
+  const protectedFields = [
+    "fullName",
+    "fullname",
+    "name",
+    "matricNumber",
+    "matricnumber",
+    "matric",
+    "registrationNumber",
+    "regNumber",
+    "institutionName",
+    "institution",
+    "department",
+    "course",
+    "session",
+  ];
+
+  for (const field of protectedFields) {
+    if (field in updates && updates[field] !== undefined) {
+      return {
+        ok: false,
+        error: "Provided by your institution. Contact your school for corrections.",
+        state,
+      };
+    }
+  }
+
+  const allowedUpdates: { photoUrl?: string; phone?: string; bio?: string } = {};
+  if (typeof updates.photoUrl === "string") allowedUpdates.photoUrl = updates.photoUrl.trim();
+  if (typeof updates.phone === "string") allowedUpdates.phone = updates.phone.trim();
+  if (typeof updates.bio === "string") allowedUpdates.bio = updates.bio.trim();
+
+  return {
+    ok: true,
+    message: "Student personal profile updated successfully",
+    value: allowedUpdates,
+    state: {
+      ...state,
+      auditLogs: [
+        {
+          id: `audit-${Date.now()}`,
+          actorEmail: studentEmail,
+          action: "UPDATE_STUDENT_PERSONAL_PROFILE",
+          details: { studentEmail: normStudent, allowedUpdates },
           timestamp: nowIso(),
         },
         ...state.auditLogs,
@@ -2568,11 +3096,30 @@ export function claimRosterRecord(
 export function addRosterStudent(
   actorEmail: string,
   orgId: string,
-  student: { email: string; matricNumber: string; department: string; session: string },
+  student: {
+    fullName?: string;
+    matricNumber: string;
+    email: string;
+    department: string;
+    session: string;
+    course?: string;
+  },
   state: AccountContractState
 ): ContractResult {
   const normEmail = normalizeEmail(student.email);
-  const normMatric = student.matricNumber.trim().toUpperCase();
+  if (!normEmail || !normEmail.includes("@")) {
+    return { ok: false, error: "Valid student email is required", state };
+  }
+
+  const normMatric = student.matricNumber?.trim().toUpperCase();
+  if (!normMatric) {
+    return { ok: false, error: "Student registration/matriculation number is required and cannot be empty", state };
+  }
+
+  const fullName = student.fullName?.trim();
+  if (!fullName) {
+    return { ok: false, error: "Student full name is required and cannot be empty", state };
+  }
 
   const entCheck = checkInstitutionEntitlementAccess(actorEmail, orgId, "academic_read", state);
   if (!entCheck.allowed) {
@@ -2590,21 +3137,47 @@ export function addRosterStudent(
     return { ok: false, error: permCheck.reason ?? "Actor lacks roster_management capability in scope", state };
   }
 
+  // Duplicate email check within same institution
   if (state.rosterRecords.some((r) => normalizeEmail(r.email) === normEmail && r.institutionId === orgId)) {
     return { ok: false, error: "A student record with this email already exists in this institution's roster", state };
   }
 
+  // Duplicate matric number check within same institution and session
+  if (
+    state.rosterRecords.some(
+      (r) =>
+        r.institutionId === orgId &&
+        r.session.trim().toLowerCase() === student.session.trim().toLowerCase() &&
+        r.matricNumber.trim().toUpperCase() === normMatric
+    )
+  ) {
+    return { ok: false, error: "A student record with this matriculation number already exists in this academic session", state };
+  }
+
+  const org = state.organizations.find((o) => o.id === orgId);
+  const assignedTmplId = org?.assignedTemplateId;
+  const assignedTmpl = assignedTmplId ? state.templates.find((t) => t.id === assignedTmplId) : undefined;
+
+  const recordId = `roster-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
   const newRecord: StudentRosterRecord = {
+    id: recordId,
+    fullName,
     email: normEmail,
     matricNumber: normMatric,
     department: student.department.trim(),
+    course: student.course?.trim() || student.department.trim(),
     session: student.session.trim(),
     institutionId: orgId,
     status: "eligible",
+    invitationStatus: "sent",
+    corrections: [],
+    pinnedTemplateId: assignedTmplId,
+    pinnedTemplateVersion: assignedTmpl?.version ?? (assignedTmplId ? 1 : undefined),
   };
 
   return {
     ok: true,
+    value: newRecord,
     state: {
       ...state,
       rosterRecords: [...state.rosterRecords, newRecord],
@@ -2613,7 +3186,244 @@ export function addRosterStudent(
           id: `audit-${Date.now()}`,
           actorEmail,
           action: "ADD_ROSTER_STUDENT",
-          details: { orgId, studentEmail: normEmail, matricNumber: normMatric, department: student.department, session: student.session },
+          details: {
+            id: recordId,
+            orgId,
+            fullName,
+            studentEmail: normEmail,
+            matricNumber: normMatric,
+            department: student.department,
+            session: student.session,
+            course: newRecord.course,
+          },
+          timestamp: nowIso(),
+        },
+        ...state.auditLogs,
+      ],
+    },
+  };
+}
+
+export const addStudentToRoster = addRosterStudent;
+
+export function resendStudentInvitation(
+  actorEmail: string,
+  orgId: string,
+  recordId: string,
+  state: AccountContractState
+): ContractResult {
+  const record = state.rosterRecords.find(
+    (r) =>
+      (r.id === recordId || r.email === recordId || r.matricNumber.toUpperCase() === recordId.toUpperCase()) &&
+      r.institutionId === orgId
+  );
+  if (!record) {
+    return { ok: false, error: "Student roster record not found in specified institution", state };
+  }
+
+  if (record.status === "deactivated") {
+    return { ok: false, error: "Cannot resend invitation for deactivated student record", state };
+  }
+
+  const entCheck = checkInstitutionEntitlementAccess(actorEmail, orgId, "academic_read", state);
+  if (!entCheck.allowed) {
+    return { ok: false, error: entCheck.reason ?? "Institution entitlement has lapsed", state };
+  }
+
+  const permCheck = checkPermission(
+    actorEmail,
+    orgId,
+    "roster_management",
+    { department: record.department, session: record.session },
+    state
+  );
+  if (!permCheck.allowed) {
+    return { ok: false, error: permCheck.reason ?? "Actor lacks roster_management capability in scope", state };
+  }
+
+  const updatedRecords = state.rosterRecords.map((r) =>
+    r.id === record.id
+      ? {
+          ...r,
+          invitationStatus: "sent" as const,
+          invitationDeliveryError: undefined,
+        }
+      : r
+  );
+
+  return {
+    ok: true,
+    state: {
+      ...state,
+      rosterRecords: updatedRecords,
+      auditLogs: [
+        {
+          id: `audit-${Date.now()}`,
+          actorEmail,
+          action: "RESEND_STUDENT_INVITATION",
+          details: { recordId: record.id, studentEmail: record.email, orgId },
+          timestamp: nowIso(),
+        },
+        ...state.auditLogs,
+      ],
+    },
+  };
+}
+
+export function correctRosterStudentIdentity(
+  actorEmail: string,
+  orgId: string,
+  recordId: string,
+  updates: {
+    fullName?: string;
+    matricNumber?: string;
+    email?: string;
+    department?: string;
+    course?: string;
+    session?: string;
+  },
+  reason: string,
+  state: AccountContractState
+): ContractResult {
+  if (!reason || !reason.trim()) {
+    return { ok: false, error: "A mandatory, clear justification reason is required for identity corrections", state };
+  }
+
+  const record = state.rosterRecords.find(
+    (r) =>
+      (r.id === recordId || r.email === recordId || r.matricNumber.toUpperCase() === recordId.toUpperCase()) &&
+      r.institutionId === orgId
+  );
+  if (!record) {
+    return { ok: false, error: "Student roster record not found in specified institution", state };
+  }
+
+  if (record.institutionId !== orgId) {
+    return { ok: false, error: "Cross-school roster correction rejected", state };
+  }
+
+  // Self-correction prevention: A student who also holds a staff role cannot change their own school-controlled identity
+  if (normalizeEmail(actorEmail) === normalizeEmail(record.email)) {
+    return { ok: false, error: "Students cannot correct their own school-controlled identity details", state };
+  }
+
+  // Reviewer status ALONE grants NO identity edit permission! Must have roster_management or be institution owner.
+  const isOwner = state.organizations.some(
+    (o) => o.id === orgId && normalizeEmail(o.ownerEmail) === normalizeEmail(actorEmail)
+  );
+  if (!isOwner) {
+    const permCheck = checkPermission(
+      actorEmail,
+      orgId,
+      "roster_management",
+      { department: record.department, session: record.session },
+      state
+    );
+    if (!permCheck.allowed) {
+      return { ok: false, error: "Reviewer or unauthorized status grants no identity-edit permission. Requires roster_management capability.", state };
+    }
+  }
+
+  const oldValues = {
+    fullName: record.fullName,
+    matricNumber: record.matricNumber,
+    email: record.email,
+    department: record.department,
+    course: record.course,
+    session: record.session,
+  };
+
+  const newValues = {
+    fullName: updates.fullName?.trim() || record.fullName,
+    matricNumber: updates.matricNumber?.trim().toUpperCase() || record.matricNumber,
+    email: updates.email ? normalizeEmail(updates.email) : record.email,
+    department: updates.department?.trim() || record.department,
+    course: updates.course?.trim() || record.course,
+    session: updates.session?.trim() || record.session,
+  };
+
+  if (newValues.email !== record.email) {
+    const emailConflict = state.rosterRecords.some(
+      (r) => r.id !== record.id && r.institutionId === orgId && normalizeEmail(r.email) === newValues.email
+    );
+    if (emailConflict) {
+      return { ok: false, error: "A student record with the updated email already exists in this institution", state };
+    }
+  }
+
+  if (newValues.matricNumber !== record.matricNumber) {
+    const matricConflict = state.rosterRecords.some(
+      (r) =>
+        r.id !== record.id &&
+        r.institutionId === orgId &&
+        r.session.trim().toLowerCase() === newValues.session.trim().toLowerCase() &&
+        r.matricNumber.trim().toUpperCase() === newValues.matricNumber
+    );
+    if (matricConflict) {
+      return { ok: false, error: "A student record with the updated matriculation number already exists in this session", state };
+    }
+  }
+
+  const correction: StudentIdentityCorrection = {
+    actorEmail: normalizeEmail(actorEmail),
+    timestamp: nowIso(),
+    reason: reason.trim(),
+    oldValues,
+    newValues,
+  };
+
+  let updatedInvitations = state.invitations;
+  if (newValues.email !== record.email) {
+    updatedInvitations = state.invitations.map((i) =>
+      i.organizationId === orgId && normalizeEmail(i.recipientEmail) === normalizeEmail(record.email) && i.status === "pending"
+        ? { ...i, status: "revoked" as const }
+        : i
+    );
+  }
+
+  let updatedMemberships = state.memberships;
+  if (record.status === "claimed") {
+    updatedMemberships = state.memberships.map((m) =>
+      m.organizationId === orgId && normalizeEmail(m.userEmail) === normalizeEmail(record.email)
+        ? {
+            ...m,
+            userName: newValues.fullName,
+            userEmail: newValues.email,
+            department: newValues.department,
+          }
+        : m
+    );
+  }
+
+  const updatedRecords = state.rosterRecords.map((r) =>
+    r.id === record.id
+      ? {
+          ...r,
+          ...newValues,
+          corrections: [...(r.corrections ?? []), correction],
+        }
+      : r
+  );
+
+  return {
+    ok: true,
+    state: {
+      ...state,
+      rosterRecords: updatedRecords,
+      memberships: updatedMemberships,
+      invitations: updatedInvitations,
+      auditLogs: [
+        {
+          id: `audit-${Date.now()}`,
+          actorEmail,
+          action: "CORRECT_ROSTER_STUDENT_IDENTITY",
+          details: {
+            recordId: record.id,
+            orgId,
+            reason: reason.trim(),
+            oldValues,
+            newValues,
+          },
           timestamp: nowIso(),
         },
         ...state.auditLogs,
@@ -2688,65 +3498,252 @@ export function inviteInstitutionStaff(
     return { ok: false, error: canManage.reason ?? "Permission denied to assign this role", state };
   }
 
-  const roleCapabilityMap: Record<string, Capability> = {
-    staff_access_manager: "staff_access_management",
-    roster_manager: "roster_management",
-    reviewer: "academic_review",
-    visiting_officer: "visiting_officer",
-    announcement_publisher: "announcement_publish",
-    template_editor: "template_edit",
-    billing_manager: "billing_management",
+  const entCheck = checkInstitutionEntitlementAccess(actorEmail, orgId, "academic_read", state);
+  if (!entCheck.allowed) {
+    return { ok: false, error: "Cannot invite staff: institution entitlement has lapsed", state };
+  }
+
+  const roleCapabilityMap: Record<string, Capability[]> = {
+    staff_access_manager: ["staff_access_management"],
+    roster_manager: ["roster_management"],
+    reviewer: ["academic_review"],
+    visiting_officer: ["visiting_officer"],
+    announcement_publisher: ["announcement_publish"],
+    template_editor: ["template_edit"],
+    billing_manager: ["billing_management"],
   };
 
-  const cap = roleCapabilityMap[role] ?? "academic_review";
-  const newGrant: Grant = {
-    id: `g-inst-${Date.now()}`,
-    capability: cap,
+  const capabilities = roleCapabilityMap[role] ?? ["academic_review"];
+  const token = `tok-staff-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
+  const expiresAt = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString();
+
+  const newInvitation: Invitation = {
+    id: `inv-staff-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+    organizationId: orgId,
+    recipientEmail: normTarget,
+    recipientName: targetName.trim() || normTarget,
+    inviterEmail: normalizeEmail(actorEmail),
+    role,
+    capabilities,
     scope: { ...scope, institutionId: orgId },
-    grantedBy: actorEmail,
-    grantedAt: nowIso(),
+    token,
+    expiresAt,
+    status: "pending",
   };
 
-  const existingMem = state.memberships.find(
-    (m) => normalizeEmail(m.userEmail) === normTarget && m.organizationId === orgId
+  return {
+    ok: true,
+    value: token,
+    state: {
+      ...state,
+      invitations: [...state.invitations, newInvitation],
+      auditLogs: [
+        {
+          id: `audit-${Date.now()}`,
+          actorEmail,
+          action: "INVITE_INSTITUTION_STAFF",
+          details: { orgId, targetEmail: normTarget, role, scope, token, expiresAt },
+          timestamp: nowIso(),
+        },
+        ...state.auditLogs,
+      ],
+    },
+  };
+}
+
+export function claimInstitutionStaffInvitation(
+  userEmail: string,
+  token: string,
+  state: AccountContractState
+): ContractResult {
+  const normEmail = normalizeEmail(userEmail);
+  const invitation = state.invitations.find((i) => i.token === token);
+  if (!invitation) {
+    return { ok: false, error: "Invalid invitation token", state };
+  }
+
+  if (invitation.status !== "pending") {
+    return { ok: false, error: `Invitation is no longer pending (status: ${invitation.status})`, state };
+  }
+
+  if (!Number.isFinite(Date.parse(invitation.expiresAt)) || Date.parse(invitation.expiresAt) <= Date.now()) {
+    return { ok: false, error: "Invitation has expired", state };
+  }
+
+  if (normalizeEmail(invitation.recipientEmail) !== normEmail) {
+    return { ok: false, error: "Invitation recipient email does not match authenticated user", state };
+  }
+
+  const org = state.organizations.find((o) => o.id === invitation.organizationId);
+  if (!org || org.verificationStatus !== "verified") {
+    return { ok: false, error: "Organization is not verified, is suspended or missing. Cannot activate invitation.", state };
+  }
+
+  const entCheck = checkInstitutionEntitlementAccess(userEmail, org.id, "academic_read", state);
+  if (!entCheck.allowed) {
+    return { ok: false, error: "Institution entitlement has lapsed. Cannot activate staff membership.", state };
+  }
+
+  const isInviterOwner = normalizeEmail(org.ownerEmail) === normalizeEmail(invitation.inviterEmail);
+  const inviterMem = state.memberships.find(
+    (m) => normalizeEmail(m.userEmail) === normalizeEmail(invitation.inviterEmail) && m.organizationId === org.id && m.active
+  );
+  if (!isInviterOwner && !inviterMem) {
+    return { ok: false, error: "Inviter is no longer an active authorized member of this institution", state };
+  }
+
+  const grants: Grant[] = invitation.capabilities.map((capability) => ({
+    id: `grant-inst-inv-${Date.now()}-${capability}`,
+    capability,
+    scope: invitation.scope,
+    grantedBy: invitation.inviterEmail,
+    grantedAt: nowIso(),
+    allowedSubordinateRoles: invitation.allowedSubordinateRoles,
+  }));
+
+  const existingMember = state.memberships.find(
+    (member) => normalizeEmail(member.userEmail) === normEmail && member.organizationId === org.id
   );
 
-  let updatedMemberships: Membership[];
-  if (existingMem) {
-    const roles = Array.from(new Set([...existingMem.roles, role]));
-    const grants = [...existingMem.grants, newGrant];
-    updatedMemberships = state.memberships.map((m) =>
-      m.id === existingMem.id
-        ? { ...m, roles, grants, active: true, userName: targetName || m.userName, department: scope.department ?? m.department }
-        : m
-    );
-  } else {
-    const created: Membership = {
-      id: `mem-inst-${Date.now()}-${normTarget}`,
-      userEmail: normTarget,
-      userName: targetName || normTarget,
-      organizationId: orgId,
-      organizationType: "institution",
-      roles: [role],
-      grants: [newGrant],
-      active: true,
-      joinedAt: nowIso(),
-      department: scope.department,
-    };
-    updatedMemberships = [...state.memberships, created];
-  }
+  const updatedMemberships = existingMember
+    ? state.memberships.map((m) =>
+        m.id === existingMember.id
+          ? {
+              ...m,
+              roles: Array.from(new Set([...m.roles, invitation.role])),
+              grants: [...m.grants, ...grants],
+              active: true,
+              userName: invitation.recipientName ?? m.userName,
+              department: invitation.scope.department ?? m.department,
+            }
+          : m
+      )
+    : [
+        ...state.memberships,
+        {
+          id: `mem-staff-${Date.now()}-${normEmail}`,
+          userEmail: normEmail,
+          userName: invitation.recipientName ?? normEmail,
+          organizationId: org.id,
+          organizationType: org.type,
+          roles: [invitation.role],
+          grants,
+          active: true,
+          joinedAt: nowIso(),
+          department: invitation.scope.department,
+        },
+      ];
+
+  const updatedInvitations = state.invitations.map((i) =>
+    i.id === invitation.id ? { ...i, status: "accepted" as const } : i
+  );
 
   return {
     ok: true,
     state: {
       ...state,
       memberships: updatedMemberships,
+      invitations: updatedInvitations,
       auditLogs: [
         {
           id: `audit-${Date.now()}`,
-          actorEmail,
-          action: "INVITE_INSTITUTION_STAFF",
-          details: { orgId, targetEmail: normTarget, role, scope },
+          actorEmail: userEmail,
+          action: "CLAIM_INSTITUTION_STAFF_INVITATION",
+          details: { invitationId: invitation.id, organizationId: org.id, role: invitation.role },
+          timestamp: nowIso(),
+        },
+        ...state.auditLogs,
+      ],
+    },
+  };
+}
+
+export function submitInstitutionalReview(
+  reviewerEmail: string,
+  institutionId: string,
+  studentEmail: string,
+  period: string,
+  recordVersion: number,
+  decision: "approved" | "needs_changes",
+  remarks: string,
+  state: AccountContractState
+): ContractResult {
+  const normReviewer = normalizeEmail(reviewerEmail);
+  const normStudent = normalizeEmail(studentEmail);
+
+  if (denySelfReview(normReviewer, normStudent)) {
+    return { ok: false, error: "Academic reviewers cannot review their own submissions", state };
+  }
+
+  if (!remarks || !remarks.trim()) {
+    return { ok: false, error: "Review remarks are mandatory", state };
+  }
+
+  const entCheck = checkInstitutionEntitlementAccess(reviewerEmail, institutionId, "academic_review", state);
+  if (!entCheck.allowed) {
+    return { ok: false, error: entCheck.reason ?? "Institution entitlement has lapsed", state };
+  }
+
+  const studentRoster = state.rosterRecords.find(
+    (r) => normalizeEmail(r.email) === normStudent && r.institutionId === institutionId
+  );
+  const studentMem = state.memberships.find(
+    (m) => normalizeEmail(m.userEmail) === normStudent && m.organizationId === institutionId
+  );
+  if (!studentRoster && !studentMem) {
+    return { ok: false, error: "Student does not belong to this institution: cross-school review rejected", state };
+  }
+
+  const studentDept = studentRoster?.department ?? studentMem?.department;
+
+  const permCheck = checkPermission(
+    reviewerEmail,
+    institutionId,
+    "academic_review",
+    { department: studentDept },
+    state
+  );
+  if (!permCheck.allowed) {
+    return { ok: false, error: permCheck.reason ?? "Reviewer lacks academic_review capability for this student's department", state };
+  }
+
+  const reviewerMem = state.memberships.find(
+    (m) => normalizeEmail(m.userEmail) === normReviewer && m.organizationId === institutionId
+  );
+  const reviewerName = reviewerMem?.userName || normReviewer;
+
+  const reviewRecord: InstitutionalReviewRecord = {
+    id: `rev-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+    institutionId,
+    studentEmail: normStudent,
+    period: period.trim(),
+    recordVersion,
+    decision,
+    remarks: remarks.trim(),
+    reviewerEmail: normReviewer,
+    reviewerName,
+    reviewedAt: nowIso(),
+  };
+
+  return {
+    ok: true,
+    value: reviewRecord,
+    state: {
+      ...state,
+      institutionalReviews: [reviewRecord, ...(state.institutionalReviews ?? [])],
+      auditLogs: [
+        {
+          id: `audit-${Date.now()}`,
+          actorEmail: reviewerEmail,
+          action: "SUBMIT_INSTITUTIONAL_REVIEW",
+          details: {
+            reviewId: reviewRecord.id,
+            institutionId,
+            studentEmail: normStudent,
+            period,
+            recordVersion,
+            decision,
+          },
           timestamp: nowIso(),
         },
         ...state.auditLogs,
@@ -2919,18 +3916,30 @@ export function draftInstitutionTemplate(
     return { ok: false, error: permCheck.reason ?? "Permission denied to edit templates", state };
   }
 
-  const existing = state.templates.find((t) => t.institutionId === orgId && t.status === "draft");
+  const existing = state.templates.find(
+    (t) => t.institutionId === orgId && (t.status === "draft" || t.status === "draft_ready" || t.status === "source_uploaded")
+  );
   let updatedTemplates: InstitutionTemplate[];
   if (existing) {
     updatedTemplates = state.templates.map((t) =>
       t.id === existing.id ? { ...t, layout } : t
     );
   } else {
+    const org = state.organizations.find((o) => o.id === orgId);
     const newTemplate: InstitutionTemplate = {
       id: `tmpl-draft-${Date.now()}`,
       institutionId: orgId,
+      name: (layout as any)?.title || `${org?.name || orgId} Logbook Template`,
       version: state.templates.filter((t) => t.institutionId === orgId).length + 1,
+      schemaVersion: 1,
+      rendererKey: "caritas-renderer",
       status: "draft",
+      approvalStatus: "draft",
+      branding: {
+        institutionName: org?.name || orgId,
+      },
+      sections: [],
+      supportedPaper: ["A4"],
       layout,
     };
     updatedTemplates = [...state.templates, newTemplate];
@@ -2961,24 +3970,54 @@ export function publishInstitutionTemplate(
   templateId: string,
   state: AccountContractState
 ): ContractResult {
-  const entCheck = checkInstitutionEntitlementAccess(actorEmail, orgId, "academic_review", state);
-  if (!entCheck.allowed) {
-    return { ok: false, error: entCheck.reason ?? "Institution entitlement has lapsed", state };
+  const normActor = normalizeEmail(actorEmail);
+  const isPlatformAdmin =
+    normActor === "admin@siwit.test" ||
+    state.memberships.some(
+      (m) => normalizeEmail(m.userEmail) === normActor && m.roles.includes("platform_admin") && m.active
+    );
+
+  let approvalStatus: TemplateApprovalStatus = "school_approved";
+
+  if (isPlatformAdmin) {
+    approvalStatus = "platform_published";
+  } else {
+    const entCheck = checkInstitutionEntitlementAccess(actorEmail, orgId, "academic_review", state);
+    if (!entCheck.allowed) {
+      return { ok: false, error: entCheck.reason ?? "Institution entitlement has lapsed", state };
+    }
+
+    const permCheck = checkPermission(actorEmail, orgId, "template_publish", {}, state);
+    if (!permCheck.allowed) {
+      return { ok: false, error: permCheck.reason ?? "Publishing templates is restricted to the Institution Owner", state };
+    }
+    approvalStatus = "school_approved";
   }
 
-  const permCheck = checkPermission(actorEmail, orgId, "template_publish", {}, state);
-  if (!permCheck.allowed) {
-    return { ok: false, error: permCheck.reason ?? "Publishing templates is restricted to the Institution Owner", state };
-  }
-
-  const template = state.templates.find((t) => t.id === templateId && t.institutionId === orgId);
+  const template = state.templates.find(
+    (t) => t.id === templateId && (t.institutionId === orgId || t.institutionId === "*")
+  );
   if (!template) {
     return { ok: false, error: "Template not found", state };
   }
 
+  if (template.status === "source_uploaded" || template.status === "renderer_not_implemented" || !template.rendererKey) {
+    return {
+      ok: false,
+      error: "Cannot publish template: template must have a registered renderer connected (status must be draft_ready)",
+      state,
+    };
+  }
+
   const updatedTemplates = state.templates.map((t) =>
     t.id === templateId
-      ? { ...t, status: "published" as const, publisherEmail: actorEmail, publishedAt: nowIso() }
+      ? {
+          ...t,
+          status: "published" as const,
+          approvalStatus,
+          publisherEmail: actorEmail,
+          publishedAt: nowIso(),
+        }
       : t
   );
 
@@ -2992,7 +4031,516 @@ export function publishInstitutionTemplate(
           id: `audit-${Date.now()}`,
           actorEmail,
           action: "PUBLISH_TEMPLATE",
+          details: { orgId, templateId, approvalStatus },
+          timestamp: nowIso(),
+        },
+        ...state.auditLogs,
+      ],
+    },
+  };
+}
+
+export function uploadTemplateReference(
+  actorEmail: string,
+  orgId: string,
+  fileInfo: { fileName: string; fileSize: number; notes?: string },
+  state: AccountContractState
+): ContractResult {
+  const normActor = normalizeEmail(actorEmail);
+  const isPlatformAdmin =
+    normActor === "admin@siwit.test" ||
+    state.memberships.some(
+      (m) => normalizeEmail(m.userEmail) === normActor && m.roles.includes("platform_admin") && m.active
+    );
+
+  const org = state.organizations.find((o) => o.id === orgId);
+  if (!org || org.type !== "institution") {
+    return { ok: false, error: "Institution not found", state };
+  }
+
+  if (!isPlatformAdmin) {
+    const entCheck = checkInstitutionEntitlementAccess(actorEmail, orgId, "academic_review", state);
+    if (!entCheck.allowed) {
+      return { ok: false, error: entCheck.reason ?? "Institution entitlement has lapsed", state };
+    }
+
+    const permCheck = checkPermission(actorEmail, orgId, "template_edit", {}, state);
+    if (!permCheck.allowed) {
+      return { ok: false, error: permCheck.reason ?? "Permission denied to upload template source", state };
+    }
+  }
+
+  if (!fileInfo || !fileInfo.fileName) {
+    return { ok: false, error: "Source file name is required", state };
+  }
+
+  const validExts = [".pdf", ".png", ".jpg", ".jpeg"];
+  const lowerName = fileInfo.fileName.toLowerCase();
+  const hasValidExt = validExts.some((ext) => lowerName.endsWith(ext));
+  if (!hasValidExt) {
+    return { ok: false, error: "Invalid file format. Only PDF and image files are supported.", state };
+  }
+
+  const MAX_SIZE = 50 * 1024 * 1024; // 50MB
+  if (fileInfo.fileSize <= 0 || fileInfo.fileSize > MAX_SIZE) {
+    return { ok: false, error: "File size exceeds 50MB limit or is empty.", state };
+  }
+
+  const orgTemplates = state.templates.filter((t) => t.institutionId === orgId);
+  const nextVersion = orgTemplates.length + 1;
+  const draftId = `tmpl-${orgId}-v${nextVersion}-source-${Date.now()}`;
+
+  const newDraft: InstitutionTemplate = {
+    id: draftId,
+    institutionId: orgId,
+    name: `${org.name} Official Logbook Draft`,
+    version: nextVersion,
+    schemaVersion: 1,
+    rendererKey: "",
+    status: "source_uploaded",
+    approvalStatus: "draft",
+    branding: {
+      institutionName: org.name,
+    },
+    sections: [],
+    supportedPaper: ["A4"],
+    sourceReference: {
+      fileName: fileInfo.fileName,
+      fileSize: fileInfo.fileSize,
+      uploadedAt: nowIso(),
+      uploadedBy: actorEmail,
+      notes: fileInfo.notes,
+    },
+    notes: fileInfo.notes,
+  };
+
+  return {
+    ok: true,
+    value: newDraft,
+    state: {
+      ...state,
+      templates: [...state.templates, newDraft],
+      auditLogs: [
+        {
+          id: `audit-${Date.now()}`,
+          actorEmail,
+          action: "UPLOAD_TEMPLATE_SOURCE",
+          details: { orgId, templateId: draftId, fileName: fileInfo.fileName, fileSize: fileInfo.fileSize },
+          timestamp: nowIso(),
+        },
+        ...state.auditLogs,
+      ],
+    },
+  };
+}
+
+export function registerTemplateRendererToDraft(
+  actorEmail: string,
+  orgId: string,
+  templateId: string,
+  rendererKey: string,
+  state: AccountContractState
+): ContractResult {
+  const normActor = normalizeEmail(actorEmail);
+  const isPlatformAdmin =
+    normActor === "admin@siwit.test" ||
+    state.memberships.some(
+      (m) => normalizeEmail(m.userEmail) === normActor && m.roles.includes("platform_admin") && m.active
+    );
+
+  if (!isPlatformAdmin) {
+    const entCheck = checkInstitutionEntitlementAccess(actorEmail, orgId, "academic_review", state);
+    if (!entCheck.allowed) {
+      return { ok: false, error: entCheck.reason ?? "Institution entitlement has lapsed", state };
+    }
+
+    const permCheck = checkPermission(actorEmail, orgId, "template_edit", {}, state);
+    if (!permCheck.allowed) {
+      return { ok: false, error: permCheck.reason ?? "Permission denied to edit templates", state };
+    }
+  }
+
+  const template = state.templates.find(
+    (t) => t.id === templateId && (t.institutionId === orgId || t.institutionId === "*")
+  );
+  if (!template) {
+    return { ok: false, error: "Template not found", state };
+  }
+
+  if (!rendererKey || !rendererKey.trim()) {
+    return { ok: false, error: "A valid rendererKey is required", state };
+  }
+
+  const updatedTemplates = state.templates.map((t) =>
+    t.id === templateId
+      ? {
+          ...t,
+          rendererKey: rendererKey.trim(),
+          status: "draft_ready" as const,
+        }
+      : t
+  );
+
+  return {
+    ok: true,
+    state: {
+      ...state,
+      templates: updatedTemplates,
+      auditLogs: [
+        {
+          id: `audit-${Date.now()}`,
+          actorEmail,
+          action: "REGISTER_TEMPLATE_RENDERER",
+          details: { orgId, templateId, rendererKey: rendererKey.trim() },
+          timestamp: nowIso(),
+        },
+        ...state.auditLogs,
+      ],
+    },
+  };
+}
+
+export function assignInstitutionTemplate(
+  actorEmail: string,
+  orgId: string,
+  templateId: string,
+  state: AccountContractState
+): ContractResult {
+  const normActor = normalizeEmail(actorEmail);
+  const isPlatformAdmin =
+    normActor === "admin@siwit.test" ||
+    state.memberships.some(
+      (m) => normalizeEmail(m.userEmail) === normActor && m.roles.includes("platform_admin") && m.active
+    );
+
+  const org = state.organizations.find((o) => o.id === orgId);
+  if (!org || org.type !== "institution") {
+    return { ok: false, error: "Institution not found", state };
+  }
+
+  if (!isPlatformAdmin) {
+    const entCheck = checkInstitutionEntitlementAccess(actorEmail, orgId, "academic_review", state);
+    if (!entCheck.allowed) {
+      return { ok: false, error: entCheck.reason ?? "Institution entitlement has lapsed", state };
+    }
+
+    const permCheck = checkPermission(actorEmail, orgId, "template_publish", {}, state);
+    if (!permCheck.allowed) {
+      return { ok: false, error: permCheck.reason ?? "Assigning templates is restricted to the Institution Owner or Platform Admin", state };
+    }
+  }
+
+  const template = state.templates.find((t) => t.id === templateId);
+  if (!template) {
+    return { ok: false, error: "Template not found", state };
+  }
+
+  if (template.status !== "published") {
+    return { ok: false, error: "Cannot assign an unpublished template", state };
+  }
+
+  if (template.institutionId !== orgId && template.institutionId !== "*") {
+    return { ok: false, error: "Cannot assign another institution's custom template", state };
+  }
+
+  const updatedOrgs = state.organizations.map((o) =>
+    o.id === orgId ? { ...o, assignedTemplateId: templateId } : o
+  );
+
+  return {
+    ok: true,
+    state: {
+      ...state,
+      organizations: updatedOrgs,
+      auditLogs: [
+        {
+          id: `audit-${Date.now()}`,
+          actorEmail,
+          action: "ASSIGN_INSTITUTION_TEMPLATE",
           details: { orgId, templateId },
+          timestamp: nowIso(),
+        },
+        ...state.auditLogs,
+      ],
+    },
+  };
+}
+
+export function migrateStudentTemplate(
+  actorEmail: string,
+  orgId: string,
+  studentEmail: string,
+  newTemplateId: string,
+  reason: string,
+  state: AccountContractState
+): ContractResult {
+  const normActor = normalizeEmail(actorEmail);
+  const normStudent = normalizeEmail(studentEmail);
+  const isPlatformAdmin =
+    normActor === "admin@siwit.test" ||
+    state.memberships.some(
+      (m) => normalizeEmail(m.userEmail) === normActor && m.roles.includes("platform_admin") && m.active
+    );
+
+  if (!isPlatformAdmin) {
+    const entCheck = checkInstitutionEntitlementAccess(actorEmail, orgId, "academic_review", state);
+    if (!entCheck.allowed) {
+      return { ok: false, error: entCheck.reason ?? "Institution entitlement has lapsed", state };
+    }
+
+    const permCheck = checkPermission(actorEmail, orgId, "roster_management", {}, state);
+    const ownerCheck = checkPermission(actorEmail, orgId, "template_publish", {}, state);
+    if (!permCheck.allowed && !ownerCheck.allowed) {
+      return { ok: false, error: "Permission denied to migrate student template", state };
+    }
+  }
+
+  const rosterRecord = state.rosterRecords.find(
+    (r) => normalizeEmail(r.email) === normStudent && r.institutionId === orgId
+  );
+  if (!rosterRecord) {
+    return { ok: false, error: "Student not found in this institution", state };
+  }
+
+  const newTemplate = state.templates.find((t) => t.id === newTemplateId);
+  if (!newTemplate) {
+    return { ok: false, error: "New template not found", state };
+  }
+
+  if (newTemplate.status !== "published") {
+    return { ok: false, error: "Target template must be published", state };
+  }
+
+  if (newTemplate.institutionId !== orgId && newTemplate.institutionId !== "*") {
+    return { ok: false, error: "Cannot migrate student to another institution's custom template", state };
+  }
+
+  const hasSignatures = state.signOffs.some((s) => normalizeEmail(s.studentEmail) === normStudent);
+  if (hasSignatures) {
+    return { ok: false, error: "Cannot migrate template: student logbook has already been signed or completed", state };
+  }
+
+  const oldTemplateId = rosterRecord.pinnedTemplateId || state.organizations.find((o) => o.id === orgId)?.assignedTemplateId || "tmpl-siwit-standard-v1";
+
+  const updatedRoster = state.rosterRecords.map((r) =>
+    normalizeEmail(r.email) === normStudent && r.institutionId === orgId
+      ? { ...r, pinnedTemplateId: newTemplateId, pinnedTemplateVersion: newTemplate.version }
+      : r
+  );
+
+  const updatedPlacements = state.placements.map((p) =>
+    normalizeEmail(p.studentEmail) === normStudent
+      ? { ...p, pinnedTemplateId: newTemplateId, pinnedTemplateVersion: newTemplate.version }
+      : p
+  );
+
+  return {
+    ok: true,
+    state: {
+      ...state,
+      rosterRecords: updatedRoster,
+      placements: updatedPlacements,
+      auditLogs: [
+        {
+          id: `audit-${Date.now()}`,
+          actorEmail,
+          action: "MIGRATE_STUDENT_TEMPLATE",
+          details: { orgId, studentEmail: normStudent, oldTemplateId, newTemplateId, reason },
+          timestamp: nowIso(),
+        },
+        ...state.auditLogs,
+      ],
+    },
+  };
+}
+
+export function retireInstitutionTemplate(
+  actorEmail: string,
+  orgId: string,
+  templateId: string,
+  state: AccountContractState
+): ContractResult {
+  const normActor = normalizeEmail(actorEmail);
+  const isPlatformAdmin =
+    normActor === "admin@siwit.test" ||
+    state.memberships.some(
+      (m) => normalizeEmail(m.userEmail) === normActor && m.roles.includes("platform_admin") && m.active
+    );
+
+  if (!isPlatformAdmin) {
+    const entCheck = checkInstitutionEntitlementAccess(actorEmail, orgId, "academic_review", state);
+    if (!entCheck.allowed) {
+      return { ok: false, error: entCheck.reason ?? "Institution entitlement has lapsed", state };
+    }
+
+    const permCheck = checkPermission(actorEmail, orgId, "template_publish", {}, state);
+    if (!permCheck.allowed) {
+      return { ok: false, error: permCheck.reason ?? "Retiring templates is restricted to the Institution Owner or Platform Admin", state };
+    }
+  }
+
+  const template = state.templates.find(
+    (t) => t.id === templateId && (t.institutionId === orgId || t.institutionId === "*")
+  );
+  if (!template) {
+    return { ok: false, error: "Template not found", state };
+  }
+
+  const updatedTemplates = state.templates.map((t) =>
+    t.id === templateId
+      ? {
+          ...t,
+          status: "retired" as const,
+          retiredAt: nowIso(),
+        }
+      : t
+  );
+
+  return {
+    ok: true,
+    state: {
+      ...state,
+      templates: updatedTemplates,
+      auditLogs: [
+        {
+          id: `audit-${Date.now()}`,
+          actorEmail,
+          action: "RETIRE_TEMPLATE",
+          details: { orgId, templateId },
+          timestamp: nowIso(),
+        },
+        ...state.auditLogs,
+      ],
+    },
+  };
+}
+
+export function recordTeamPayment(
+  adminEmail: string,
+  orgId: string,
+  payment: {
+    amount: number;
+    paymentMethod: TeamPaymentRecord["paymentMethod"];
+    receivedDate: string;
+    receiptReference: string;
+    accessPeriodDays?: number;
+    notes?: string;
+  },
+  state: AccountContractState
+): ContractResult {
+  const normAdmin = normalizeEmail(adminEmail);
+  const isAdmin =
+    normAdmin === "admin@siwit.test" ||
+    state.memberships.some(
+      (m) => normalizeEmail(m.userEmail) === normAdmin && m.roles.includes("platform_admin") && m.active
+    );
+  if (!isAdmin) {
+    return {
+      ok: false,
+      error: "Only authorized platform administrators can record team payments. School users cannot mark themselves paid.",
+      state,
+    };
+  }
+
+  const org = state.organizations.find((o) => o.id === orgId);
+  if (!org || org.type !== "institution") {
+    return { ok: false, error: "Institution not found", state };
+  }
+
+  if (typeof payment.amount !== "number" || payment.amount <= 0) {
+    return { ok: false, error: "Payment amount must be a positive number", state };
+  }
+
+  const receiptRef = payment.receiptReference?.trim();
+  if (!receiptRef) {
+    return { ok: false, error: "Payment receipt reference is required", state };
+  }
+
+  // Safe against repeated submissions: reject if receiptReference already exists
+  const isDuplicateReceipt = state.teamPayments?.some(
+    (tp) => tp.receiptReference.trim().toLowerCase() === receiptRef.toLowerCase()
+  );
+  if (isDuplicateReceipt) {
+    return {
+      ok: false,
+      error: `Payment receipt reference '${receiptRef}' has already been recorded. Repeated submissions are rejected.`,
+      state,
+    };
+  }
+
+  const existingEnt = state.entitlements.find((e) => e.institutionId === orgId);
+  const now = Date.now();
+  const periodDays = payment.accessPeriodDays ?? 365;
+  const periodDurationMs = periodDays * 24 * 60 * 60 * 1000;
+
+  // Early renewal calculation:
+  // If existing entitlement has expiresAt in the future, the new period starts at existing.expiresAt, preserving all remaining paid time!
+  let periodStartMs: number;
+  if (existingEnt?.expiresAt && new Date(existingEnt.expiresAt).getTime() > now) {
+    periodStartMs = new Date(existingEnt.expiresAt).getTime();
+  } else {
+    periodStartMs = now;
+  }
+  const periodEndMs = periodStartMs + periodDurationMs;
+
+  const startedAt =
+    existingEnt?.startedAt && new Date(existingEnt.expiresAt ?? 0).getTime() > now
+      ? existingEnt.startedAt
+      : new Date(periodStartMs).toISOString();
+  const expiresAt = new Date(periodEndMs).toISOString();
+
+  const paymentRecord: TeamPaymentRecord = {
+    id: `tp-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+    institutionId: orgId,
+    amount: payment.amount,
+    currency: "NGN",
+    paymentMethod: payment.paymentMethod,
+    receivedDate: payment.receivedDate,
+    receiptReference: receiptRef,
+    recordingAdminEmail: normAdmin,
+    recordedAt: nowIso(),
+    accessPeriodDays: periodDays,
+    startsAt: new Date(periodStartMs).toISOString(),
+    expiresAt,
+    notes: payment.notes?.trim(),
+  };
+
+  const updatedEntitlement: InstitutionEntitlement = {
+    institutionId: orgId,
+    status: "active",
+    startedAt,
+    expiresAt,
+    provider: "Team payment",
+  };
+
+  const updatedEntitlements = existingEnt
+    ? state.entitlements.map((e) => (e.institutionId === orgId ? updatedEntitlement : e))
+    : [...state.entitlements, updatedEntitlement];
+
+  const updatedTeamPayments = [...(state.teamPayments ?? []), paymentRecord];
+
+  return {
+    ok: true,
+    value: paymentRecord,
+    state: {
+      ...state,
+      entitlements: updatedEntitlements,
+      teamPayments: updatedTeamPayments,
+      auditLogs: [
+        {
+          id: `audit-${Date.now()}`,
+          actorEmail: adminEmail,
+          action: "RECORD_TEAM_PAYMENT",
+          details: {
+            paymentId: paymentRecord.id,
+            orgId,
+            amount: payment.amount,
+            receiptReference: receiptRef,
+            paymentMethod: payment.paymentMethod,
+            accessPeriodDays: periodDays,
+            startsAt: paymentRecord.startsAt,
+            expiresAt,
+          },
           timestamp: nowIso(),
         },
         ...state.auditLogs,
@@ -3016,10 +4564,25 @@ export function renewInstitutionEntitlement(
     return { ok: false, error: entCheck.reason ?? "Permission denied to renew billing", state };
   }
 
-  const now = new Date();
-  const nextYear = new Date(now.getTime() + 365 * 24 * 60 * 60 * 1000);
-
   const existing = state.entitlements.find((e) => e.institutionId === orgId);
+  const now = Date.now();
+  const durationMs = 365 * 24 * 60 * 60 * 1000;
+
+  // Early renewal calculation: preserve remaining paid time if existing.expiresAt > now
+  let periodStartMs: number;
+  if (existing?.expiresAt && new Date(existing.expiresAt).getTime() > now) {
+    periodStartMs = new Date(existing.expiresAt).getTime();
+  } else {
+    periodStartMs = now;
+  }
+  const periodEndMs = periodStartMs + durationMs;
+
+  const startedAt =
+    existing?.startedAt && new Date(existing.expiresAt ?? 0).getTime() > now
+      ? existing.startedAt
+      : new Date(now).toISOString();
+  const expiresAt = new Date(periodEndMs).toISOString();
+
   let updatedEntitlements: InstitutionEntitlement[];
   if (existing) {
     updatedEntitlements = state.entitlements.map((e) =>
@@ -3027,8 +4590,9 @@ export function renewInstitutionEntitlement(
         ? {
             ...e,
             status: "active" as const,
-            startedAt: now.toISOString(),
-            expiresAt: nextYear.toISOString(),
+            startedAt,
+            expiresAt,
+            provider: e.provider || "OPay simulation",
           }
         : e
     );
@@ -3038,8 +4602,8 @@ export function renewInstitutionEntitlement(
       {
         institutionId: orgId,
         status: "active" as const,
-        startedAt: now.toISOString(),
-        expiresAt: nextYear.toISOString(),
+        startedAt,
+        expiresAt,
         provider: "OPay simulation",
       },
     ];
@@ -3055,7 +4619,7 @@ export function renewInstitutionEntitlement(
           id: `audit-${Date.now()}`,
           actorEmail,
           action: "RENEW_INSTITUTION_ENTITLEMENT",
-          details: { orgId, renewedUntil: nextYear.toISOString() },
+          details: { orgId, renewedUntil: expiresAt },
           timestamp: nowIso(),
         },
         ...state.auditLogs,
@@ -3246,6 +4810,11 @@ export function initialAccountContractState(): AccountContractState {
     name: "Caritas University",
     type: "institution",
     ownerEmail: "school@example.test",
+    intendedOwnerEmail: "school@example.test",
+    intendedOwnerName: "Prof. Kenneth Obi",
+    officialContactEmail: "contact@caritas.edu.ng",
+    ownerClaimed: true,
+    ownerClaimedAt: "2026-09-02T10:00:00Z",
     verificationStatus: "verified",
     verificationHistory: [
       {
@@ -3259,10 +4828,13 @@ export function initialAccountContractState(): AccountContractState {
     units: [],
     departments: ["Computer Engineering", "Computer Science"],
     published: true,
+    assignedTemplateId: "tmpl-caritas-v1",
     metadata: {
+      officialContactEmail: "contact@caritas.edu.ng",
       schoolDomain: "caritas.edu.ng",
       institutionAuthorityRecord: "Senate Appointment Ref CU/SEN/2026/01 — Director of SIWES",
       applicantAuthority: "Prof. Kenneth Obi (Dean of Engineering & SIWES Director)",
+      intendedOwnerName: "Prof. Kenneth Obi",
       physicalAddress: "Amorji-Nike, P.M.B. 01839, Enugu, Enugu State",
       mapReference: "6.4901° N, 7.5583° E (Caritas Main Campus)",
       trainingActivities: ["Undergraduate Degree Programmes", "Engineering SIWES Directorate"],
@@ -3274,6 +4846,11 @@ export function initialAccountContractState(): AccountContractState {
     name: "Lagos State University",
     type: "institution",
     ownerEmail: "lasu-owner@example.test",
+    intendedOwnerEmail: "lasu-owner@example.test",
+    intendedOwnerName: "Dr. Folashade Adeyemi",
+    officialContactEmail: "siwes@lasu.edu.ng",
+    ownerClaimed: true,
+    ownerClaimedAt: "2025-09-02T10:00:00Z",
     verificationStatus: "verified",
     verificationHistory: [
       {
@@ -3288,9 +4865,11 @@ export function initialAccountContractState(): AccountContractState {
     departments: ["Computer Science"],
     published: true,
     metadata: {
+      officialContactEmail: "siwes@lasu.edu.ng",
       schoolDomain: "lasu.edu.ng",
       institutionAuthorityRecord: "LASU/DAP/SIWES/2026/88 — Directorate of Academic Planning",
       applicantAuthority: "Dr. Folashade Adeyemi (SIWES Coordinator)",
+      intendedOwnerName: "Dr. Folashade Adeyemi",
       physicalAddress: "Badagry Expressway, Ojo, Lagos State",
       mapReference: "6.4674° N, 3.1994° E (LASU Ojo Campus)",
     },
@@ -3301,20 +4880,63 @@ export function initialAccountContractState(): AccountContractState {
     name: "Eastern Polytechnic",
     type: "institution",
     ownerEmail: "eastern-owner@example.test",
+    intendedOwnerEmail: "eastern-owner@example.test",
+    intendedOwnerName: "Dr. Charles Nnamdi",
+    officialContactEmail: "admin@easternpoly.edu.ng",
+    ownerClaimed: false,
     verificationStatus: "pending",
     verificationHistory: [],
     units: [],
     departments: ["Electrical Engineering"],
     published: false,
     metadata: {
+      officialContactEmail: "admin@easternpoly.edu.ng",
       schoolDomain: "easternpoly.edu.ng",
       institutionAuthorityRecord: "Rectorate SIWES Appointment Ref: EP/REC/SIWES/2026-09",
       applicantAuthority: "Dr. Charles Nnamdi (Director of Industrial Liaison)",
+      intendedOwnerName: "Dr. Charles Nnamdi",
       physicalAddress: "Campus Way, Enugu Road, Eastern Polytechnic Campus",
       mapReference: "6.4474° N, 7.5118° E",
       trainingActivities: ["National Diploma in Electrical Engineering", "Higher National Diploma"],
     },
   };
+
+  const apexTech: Organization = {
+    id: "apex-tech",
+    name: "Apex Institute of Technology",
+    type: "institution",
+    ownerEmail: "apex-owner@example.test",
+    intendedOwnerEmail: "apex-owner@example.test",
+    intendedOwnerName: "Prof. Adaora Okonkwo",
+    officialContactEmail: "siwes@apextech.edu.ng",
+    ownerClaimed: true,
+    ownerClaimedAt: "2026-09-02T10:00:00Z",
+    verificationStatus: "verified",
+    verificationHistory: [
+      {
+        adminEmail: "admin@siwit.test",
+        decision: "verified",
+        reason: "Formal tertiary technology institute accredited charter verified",
+        evidence: "Accreditation Certificate & gazetted senate appointment",
+        timestamp: "2026-09-02T10:00:00Z",
+      },
+    ],
+    units: [],
+    departments: ["Software Engineering", "Artificial Intelligence"],
+    published: true,
+    assignedTemplateId: "tmpl-apex-tech-v1",
+    metadata: {
+      officialContactEmail: "siwes@apextech.edu.ng",
+      schoolDomain: "apextech.edu.ng",
+      institutionAuthorityRecord: "AIT/SEN/SIWES/2026/04",
+      applicantAuthority: "Prof. Adaora Okonkwo (Director of Industry Liaisons)",
+      intendedOwnerName: "Prof. Adaora Okonkwo",
+      physicalAddress: "Km 12 Technology Corridor, Lekki-Epe Expressway, Lagos",
+      mapReference: "6.4382° N, 3.5218° E (Apex Tech Innovation Hub)",
+      trainingActivities: ["Software Engineering SIWES", "AI Systems Apprenticeship"],
+    },
+  };
+
 
   const lagoonUnits: BusinessUnit[] = [
     { id: "unit-lagos-dist", businessId: "lagoon-systems", name: "Lagos District", type: "district", parentId: null },
@@ -3566,6 +5188,45 @@ export function initialAccountContractState(): AccountContractState {
       ],
       active: true,
       joinedAt: "2025-09-02T10:00:00Z",
+    },
+  ];
+
+  const apexMembers: Membership[] = [
+    {
+      id: "mem-apex-owner",
+      userEmail: "apex-owner@example.test",
+      userName: "Prof. Adaora Okonkwo",
+      organizationId: "apex-tech",
+      organizationType: "institution",
+      roles: ["institution_owner"],
+      grants: [
+        { id: "g-ao-1", capability: "staff_access_management", scope: {}, grantedBy: "system", grantedAt: "2026-09-02T10:00:00Z" },
+        { id: "g-ao-2", capability: "template_publish", scope: {}, grantedBy: "system", grantedAt: "2026-09-02T10:00:00Z" },
+        { id: "g-ao-3", capability: "billing_management", scope: {}, grantedBy: "system", grantedAt: "2026-09-02T10:00:00Z" },
+        { id: "g-ao-4", capability: "transfer_ownership", scope: {}, grantedBy: "system", grantedAt: "2026-09-02T10:00:00Z" },
+      ],
+      active: true,
+      joinedAt: "2026-09-02T10:00:00Z",
+    },
+    {
+      id: "mem-chidi",
+      userEmail: "chidi@apextech.test",
+      userName: "Chidi Nnamdi",
+      organizationId: "apex-tech",
+      organizationType: "institution",
+      roles: ["student"],
+      grants: [
+        {
+          id: "g-chidi-1",
+          capability: "submit_work",
+          scope: { institutionId: "apex-tech", studentId: "chidi@apextech.test" },
+          grantedBy: "system",
+          grantedAt: "2026-09-05T10:00:00Z",
+        },
+      ],
+      active: true,
+      joinedAt: "2026-09-05T10:00:00Z",
+      department: "Software Engineering",
     },
   ];
 
@@ -3893,28 +5554,66 @@ export function initialAccountContractState(): AccountContractState {
 
   const rosterRecords: StudentRosterRecord[] = [
     {
+      id: "roster-caritas-001",
+      fullName: "Amara Okafor",
       email: "amara@example.test",
       matricNumber: "CARITAS/CE/2026/001",
       department: "Computer Engineering",
+      course: "Computer Engineering",
       session: "2025/2026",
       institutionId: "caritas-uni",
       status: "claimed",
+      invitationStatus: "claimed",
+      claimedByUserId: "amara@example.test",
+      claimedAt: "2026-09-05T10:00:00Z",
+      pinnedTemplateId: "tmpl-caritas-v1",
+      pinnedTemplateVersion: 1,
+      corrections: [],
     },
     {
+      id: "roster-caritas-002",
+      fullName: "Tobi Eze",
       email: "tobi@example.test",
       matricNumber: "CARITAS/CS/2026/002",
       department: "Computer Science",
+      course: "Computer Science",
       session: "2025/2026",
       institutionId: "caritas-uni",
       status: "claimed",
+      invitationStatus: "claimed",
+      claimedByUserId: "tobi@example.test",
+      claimedAt: "2026-09-05T10:00:00Z",
+      corrections: [],
     },
     {
+      id: "roster-eastern-003",
+      fullName: "Zainab Bello",
       email: "zainab@example.test",
       matricNumber: "POLY/EE/2026/003",
       department: "Electrical Engineering",
+      course: "Electrical Engineering",
       session: "2025/2026",
       institutionId: "eastern-poly",
       status: "eligible",
+      invitationStatus: "sent",
+      corrections: [],
+    },
+    {
+      id: "roster-apex-001",
+      fullName: "Chidi Nnamdi",
+      email: "chidi@apextech.test",
+      matricNumber: "AIT/SE/2026/042",
+      department: "Software Engineering",
+      course: "Software Engineering",
+      session: "2025/2026",
+      institutionId: "apex-tech",
+      status: "claimed",
+      invitationStatus: "claimed",
+      claimedByUserId: "chidi@apextech.test",
+      claimedAt: "2026-09-05T10:00:00Z",
+      pinnedTemplateId: "tmpl-apex-tech-v1",
+      pinnedTemplateVersion: 1,
+      corrections: [],
     },
   ];
 
@@ -3933,18 +5632,19 @@ export function initialAccountContractState(): AccountContractState {
       expiresAt: "2026-08-31T23:59:59Z",
       provider: "OPay simulation",
     },
+    {
+      institutionId: "apex-tech",
+      status: "active",
+      startedAt: "2026-09-01T00:00:00Z",
+      expiresAt: "2027-09-01T00:00:00Z",
+      provider: "OPay simulation",
+    },
   ];
 
   const templates: InstitutionTemplate[] = [
-    {
-      id: "tmpl-caritas-v1",
-      institutionId: "caritas-uni",
-      version: 1,
-      status: "published",
-      publisherEmail: "school@example.test",
-      publishedAt: "2026-09-02T10:00:00Z",
-      layout: { title: "Caritas University SIWES Logbook", sections: ["particulars", "weekly_entries", "sign_offs"] },
-    },
+    SIWIT_STANDARD_V1_TEMPLATE,
+    CARITAS_V1_TEMPLATE,
+    APEX_TECH_V1_TEMPLATE,
   ];
 
   const amaraPlacement: Placement = {
@@ -3958,6 +5658,23 @@ export function initialAccountContractState(): AccountContractState {
     decidedAt: "2026-09-05T12:00:00Z",
     decidedBy: "business@example.test",
     maxCapacity: 5,
+    pinnedTemplateId: "tmpl-caritas-v1",
+    pinnedTemplateVersion: 1,
+  };
+
+  const chidiPlacement: Placement = {
+    id: "place-chidi-apex",
+    studentEmail: "chidi@apextech.test",
+    businessId: "lagoon-systems",
+    branchId: "branch-ikeja",
+    desiredDates: { start: "2026-09-07", end: "2026-12-07" },
+    status: "active",
+    requestedAt: "2026-09-05T11:00:00Z",
+    decidedAt: "2026-09-05T12:00:00Z",
+    decidedBy: "business@example.test",
+    maxCapacity: 5,
+    pinnedTemplateId: "tmpl-apex-tech-v1",
+    pinnedTemplateVersion: 1,
   };
 
   const amaraAssignment: SupervisorAssignment = {
@@ -4163,11 +5880,12 @@ export function initialAccountContractState(): AccountContractState {
   ];
 
   return {
-    organizations: [caritasUni, lasuUni, easternPoly, lagoonSystems, coalCity, sahelData],
+    organizations: [caritasUni, lasuUni, easternPoly, apexTech, lagoonSystems, coalCity, sahelData],
     memberships: [
       adminMem,
       ...caritasMembers,
       ...lasuMembers,
+      ...apexMembers,
       ...lagoonMembers,
       ...coalMembers,
       ...multiUserMemberships,
@@ -4180,10 +5898,12 @@ export function initialAccountContractState(): AccountContractState {
     attendanceClaims: sampleAttendance,
     dailyEntries: sampleDailyEntries,
     signOffs: sampleSignOffs,
-    placements: [amaraPlacement],
+    placements: [amaraPlacement, chidiPlacement],
     rosterRecords,
     templates,
     entitlements,
+    teamPayments: [],
+    institutionalReviews: [],
     announcements: sampleAnnouncements,
     visitingRecords: sampleVisits,
     auditLogs: [],
@@ -4205,6 +5925,8 @@ export function loadContractState(): AccountContractState {
     if (raw) {
       const parsed = JSON.parse(raw);
       if (parsed && Array.isArray(parsed.organizations)) {
+        parsed.teamPayments = parsed.teamPayments ?? [];
+        parsed.institutionalReviews = parsed.institutionalReviews ?? [];
         return parsed as AccountContractState;
       }
     }

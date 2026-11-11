@@ -551,11 +551,11 @@ export default function BusinessDashboard() {
               borderRadius: "10px",
               marginBottom: "24px",
               background:
-                notice.type === "success" ? "#d9f0e1" : notice.type === "error" ? "#fce3e3" : "#e0eef2",
+                notice.type === "success" ? "#f5f5f5" : notice.type === "error" ? "#fdecee" : "#f5f5f5",
               border: `1px solid ${
-                notice.type === "success" ? "#a3d9b4" : notice.type === "error" ? "#f5b5b5" : "#b0d4de"
+                notice.type === "success" ? "#e5e5e5" : notice.type === "error" ? "#d90429" : "#e5e5e5"
               }`,
-              color: notice.type === "success" ? "#1e5e34" : notice.type === "error" ? "#8c2828" : "#214e59",
+              color: notice.type === "success" ? "#0a0a0a" : notice.type === "error" ? "#a80320" : "#0a0a0a",
               display: "flex",
               justifyContent: "space-between",
               alignItems: "center",
@@ -602,7 +602,7 @@ export default function BusinessDashboard() {
                   width: "56px",
                   height: "56px",
                   borderRadius: "14px",
-                  background: isOwner ? "#23332a" : "#2f4d54",
+                  background: isOwner ? "#0a0a0a" : "#1f1f1f",
                   color: "#ffffff",
                   display: "grid",
                   placeItems: "center",
@@ -638,7 +638,7 @@ export default function BusinessDashboard() {
                     Org Status: {currentOrg.verificationStatus.toUpperCase()}
                   </span>
                 </div>
-                <div style={{ fontSize: "13px", color: "#546e65", marginTop: "6px" }}>
+                <div style={{ fontSize: "13px", color: "#525252", marginTop: "6px" }}>
                   Demo identity: <strong>{activePersonaEmail}</strong> | Organization:{" "}
                   <strong>{currentOrg.name}</strong>
                 </div>
@@ -652,7 +652,7 @@ export default function BusinessDashboard() {
                   fontSize: "11px",
                   fontWeight: 800,
                   letterSpacing: "0.1em",
-                  color: "#3d574d",
+                  color: "#0a0a0a",
                   display: "block",
                   marginBottom: "6px",
                 }}
@@ -666,10 +666,10 @@ export default function BusinessDashboard() {
                   width: "100%",
                   padding: "8px 12px",
                   borderRadius: "8px",
-                  border: "1px solid #a8c2b7",
+                  border: "1px solid #e5e5e5",
                   fontSize: "13px",
                   fontWeight: 700,
-                  color: "#182a23",
+                  color: "#0a0a0a",
                   background: "#ffffff",
                 }}
               >
@@ -682,7 +682,7 @@ export default function BusinessDashboard() {
                   </option>
                 ))}
               </select>
-              <div style={{ fontSize: "11px", color: "#688277", marginTop: "6px" }}>
+              <div style={{ fontSize: "11px", color: "#525252", marginTop: "6px" }}>
                 {isOwner
                   ? "Owner has full company-wide visibility across all districts."
                   : `Scoped to ${currentMembership?.unitId ?? "assigned units"} and permitted descendants.`}
@@ -696,7 +696,7 @@ export default function BusinessDashboard() {
             style={{
               marginTop: "18px",
               paddingTop: "16px",
-              borderTop: "1px solid #e1ebe6",
+              borderTop: "1px solid #e5e5e5",
               display: "flex",
               flexWrap: "wrap",
               alignItems: "center",
@@ -705,8 +705,8 @@ export default function BusinessDashboard() {
               fontSize: "12px",
             }}
           >
-            <div style={{ color: "#375247", maxWidth: "900px", lineHeight: 1.5 }}>
-              <span style={{ fontWeight: 800, color: "#193327" }}>Contract Rule Enforcement: </span>
+            <div style={{ color: "#0a0a0a", maxWidth: "900px", lineHeight: 1.5 }}>
+              <span style={{ fontWeight: 800, color: "#0a0a0a" }}>Contract Rule Enforcement: </span>
               Staff are strictly labeled as their actual appointed role (
               <em>"{actorRoleLabel}"</em>). Staff are <strong>NEVER</strong> labeled as "Owner" or "Supervisor" by
               default. Supervisory review rights require an explicit branch signing grant and an accepted student
@@ -715,12 +715,12 @@ export default function BusinessDashboard() {
             <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
               <span
                 style={{
-                  background: "#e4efe9",
+                  background: "#f5f5f5",
                   padding: "4px 8px",
                   borderRadius: "6px",
                   fontSize: "11px",
                   fontWeight: 700,
-                  color: "#254a39",
+                  color: "#0a0a0a",
                 }}
               >
                 Seniority Tier: {ROLE_TIERS[primaryRole] ?? 5}
@@ -729,12 +729,12 @@ export default function BusinessDashboard() {
                 <span
                   key={g.id}
                   style={{
-                    background: "#e2ecf0",
+                    background: "#f5f5f5",
                     padding: "4px 8px",
                     borderRadius: "6px",
                     fontSize: "10px",
                     fontWeight: 700,
-                    color: "#284b54",
+                    color: "#0a0a0a",
                   }}
                   title={`Granted capability: ${g.capability} in ${g.scope.unitId || "all"}`}
                 >
@@ -819,20 +819,20 @@ export default function BusinessDashboard() {
                   {/* Root business card */}
                   <div
                     style={{
-                      background: "#e9f2ee",
-                      border: "2px solid #8cb8a3",
+                      background: "#f5f5f5",
+                      border: "2px solid #e5e5e5",
                       borderRadius: "12px",
                       padding: "16px",
                     }}
                   >
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                       <div>
-                        <strong style={{ fontSize: "16px", color: "#193026" }}>{currentOrg.name}</strong>
+                        <strong style={{ fontSize: "16px", color: "#0a0a0a" }}>{currentOrg.name}</strong>
                         <span
                           style={{
                             marginLeft: "8px",
                             fontSize: "11px",
-                            background: "#264235",
+                            background: "#0a0a0a",
                             color: "#ffffff",
                             padding: "2px 6px",
                             borderRadius: "4px",
@@ -841,7 +841,7 @@ export default function BusinessDashboard() {
                           COMPANY ROOT
                         </span>
                       </div>
-                      <span style={{ fontSize: "12px", color: "#425e52" }}>
+                      <span style={{ fontSize: "12px", color: "#0a0a0a" }}>
                         Capacity Limit: {currentOrg.capacityLimit ?? "Unlimited"} students
                       </span>
                     </div>
@@ -866,8 +866,8 @@ export default function BusinessDashboard() {
                           className="business-tree-row"
                           style={{
                             marginLeft: unit.type === "district" ? "16px" : unit.type === "location" ? "32px" : "48px",
-                            background: isSelected ? "#eef6f3" : "#ffffff",
-                            border: `1px solid ${isSelected ? "#32614e" : isPermitted ? "#b8d1c6" : "#e0e0e0"}`,
+                            background: isSelected ? "#f5f5f5" : "#ffffff",
+                            border: `1px solid ${isSelected ? "#616161" : isPermitted ? "#e5e5e5" : "#e5e5e5"}`,
                             borderRadius: "10px",
                             padding: "14px 18px",
                             opacity: isPermitted ? 1 : 0.6,
@@ -893,13 +893,13 @@ export default function BusinessDashboard() {
                                     borderRadius: "4px",
                                     background:
                                       unit.type === "district"
-                                        ? "#d1e4dc"
+                                        ? "#f5f5f5"
                                         : unit.type === "location"
                                         ? "#d9e5eb"
                                         : "#e6e0f2",
                                     color:
                                       unit.type === "district"
-                                        ? "#1a3b2e"
+                                        ? "#0a0a0a"
                                         : unit.type === "location"
                                         ? "#1e3a47"
                                         : "#3d2b5c",
@@ -907,13 +907,13 @@ export default function BusinessDashboard() {
                                 >
                                   {unit.type.toUpperCase()}
                                 </span>
-                                <strong style={{ fontSize: "14px", color: "#192c24" }}>{unit.name}</strong>
+                                <strong style={{ fontSize: "14px", color: "#0a0a0a" }}>{unit.name}</strong>
                                 {unit.isTrainingSite && (
                                   <span
                                     style={{
                                       fontSize: "10px",
-                                      background: "#d5ebd9",
-                                      color: "#1c542b",
+                                      background: "#f5f5f5",
+                                      color: "#0a0a0a",
                                       padding: "2px 6px",
                                       borderRadius: "10px",
                                       fontWeight: 800,
@@ -923,7 +923,7 @@ export default function BusinessDashboard() {
                                   </span>
                                 )}
                               </div>
-                              <div style={{ fontSize: "11px", color: "#6b8077", marginTop: "4px" }}>
+                              <div style={{ fontSize: "11px", color: "#525252", marginTop: "4px" }}>
                                 Part of: <strong>{parent ? parent.name : "Main company"}</strong>
                                 {unit.address && ` | Address: ${unit.address}`}
                               </div>
@@ -939,7 +939,7 @@ export default function BusinessDashboard() {
                                   {isSelected ? "Clear Scope Filter" : "Focus Scope Here"}
                                 </button>
                               ) : (
-                                <span style={{ fontSize: "11px", color: "#8a9691" }}>Outside your scope</span>
+                                <span style={{ fontSize: "11px", color: "#6b6b6b" }}>Outside your scope</span>
                               )}
                             </div>
                           </div>
@@ -959,7 +959,7 @@ export default function BusinessDashboard() {
                 <div style={{ marginTop: "18px", display: "grid", gap: "10px" }}>
                   <div
                     style={{
-                      background: "#f4f8f6",
+                      background: "#ffffff",
                       padding: "12px",
                       borderRadius: "8px",
                       display: "flex",
@@ -971,7 +971,7 @@ export default function BusinessDashboard() {
                   </div>
                   <div
                     style={{
-                      background: "#f4f8f6",
+                      background: "#ffffff",
                       padding: "12px",
                       borderRadius: "8px",
                       display: "flex",
@@ -979,13 +979,13 @@ export default function BusinessDashboard() {
                     }}
                   >
                     <span>Handover Tasks (Unreviewed Work):</span>
-                    <strong style={{ color: queues.pendingHandovers.length > 0 ? "#ba3434" : "inherit" }}>
+                    <strong style={{ color: queues.pendingHandovers.length > 0 ? "#a80320" : "inherit" }}>
                       {queues.pendingHandovers.length}
                     </strong>
                   </div>
                   <div
                     style={{
-                      background: "#f4f8f6",
+                      background: "#ffffff",
                       padding: "12px",
                       borderRadius: "8px",
                       display: "flex",
@@ -997,7 +997,7 @@ export default function BusinessDashboard() {
                   </div>
                   <div
                     style={{
-                      background: "#f4f8f6",
+                      background: "#ffffff",
                       padding: "12px",
                       borderRadius: "8px",
                       display: "flex",
@@ -1010,10 +1010,10 @@ export default function BusinessDashboard() {
                 </div>
               </div>
 
-              <div className="panel" style={{ background: "#eef5f2", border: "1px dashed #9bc2b0" }}>
+              <div className="panel" style={{ background: "#f5f5f5", border: "1px dashed #e5e5e5" }}>
                 <span className="eyebrow">SMALL BUSINESS ARCHITECTURE</span>
                 <h3>Direct Branch Path Support</h3>
-                <p style={{ fontSize: "12px", color: "#486358", lineHeight: 1.6 }}>
+                <p style={{ fontSize: "12px", color: "#525252", lineHeight: 1.6 }}>
                   Notice how <strong>Coal City Digital Studio</strong> uses <code>Business → Enugu Office</code>{" "}
                   directly, without intermediate District or Location tiers. SIWIT gracefully supports both single-branch
                   studios and multi-district enterprise hierarchies without schema changes!
@@ -1051,13 +1051,13 @@ export default function BusinessDashboard() {
 
               <div
                 style={{
-                  background: "#edf6f2",
-                  border: "1px solid #b5d9c7",
+                  background: "#f5f5f5",
+                  border: "1px solid #e5e5e5",
                   borderRadius: "10px",
                   padding: "14px 18px",
                   margin: "18px 0",
                   fontSize: "13px",
-                  color: "#284d3c",
+                  color: "#0a0a0a",
                   lineHeight: 1.5,
                 }}
               >
@@ -1097,8 +1097,8 @@ export default function BusinessDashboard() {
                       style={{
                         padding: "10px",
                         borderRadius: "8px",
-                        border: "1px solid #aec5cb",
-                        background: "#fff",
+                        border: "1px solid #e5e5e5",
+                        background: "#ffffff",
                       }}
                     >
                       <option value="location_access_manager">Location Access Manager (Tier 3)</option>
@@ -1115,8 +1115,8 @@ export default function BusinessDashboard() {
                       style={{
                         padding: "10px",
                         borderRadius: "8px",
-                        border: "1px solid #aec5cb",
-                        background: "#fff",
+                        border: "1px solid #e5e5e5",
+                        background: "#ffffff",
                       }}
                     >
                       <option value="">Select target unit...</option>
@@ -1156,7 +1156,7 @@ export default function BusinessDashboard() {
               <div className="panel">
                 <span className="eyebrow">GUARDRAILS IN ACTION</span>
                 <h3>Contract Denial Test Bench</h3>
-                <p style={{ fontSize: "12px", color: "#546e65" }}>
+                <p style={{ fontSize: "12px", color: "#525252" }}>
                   Click below to attempt illegal delegation actions and observe automatic contract rejection:
                 </p>
 
@@ -1252,7 +1252,7 @@ export default function BusinessDashboard() {
             <div style={{ overflowX: "auto", marginTop: "16px" }}>
               <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "12px", textAlign: "left" }}>
                 <thead>
-                  <tr style={{ background: "#eef4f1", borderBottom: "2px solid #ccdcd5" }}>
+                  <tr style={{ background: "#f5f5f5", borderBottom: "2px solid #e5e5e5" }}>
                     <th style={{ padding: "12px 14px" }}>Member / Email</th>
                     <th style={{ padding: "12px 14px" }}>Current Roles</th>
                     <th style={{ padding: "12px 14px" }}>Assigned Unit</th>
@@ -1268,12 +1268,12 @@ export default function BusinessDashboard() {
                     const isMemberOwner = m.userEmail.toLowerCase() === currentOrg.ownerEmail.toLowerCase();
 
                     return (
-                      <tr key={m.id} style={{ borderBottom: "1px solid #e1ebe7" }}>
+                      <tr key={m.id} style={{ borderBottom: "1px solid #e5e5e5" }}>
                         <td style={{ padding: "14px" }}>
                           <strong>{m.userName ?? m.userEmail}</strong>
-                          <div style={{ color: "#667d74", fontSize: "11px" }}>{m.userEmail}</div>
+                          <div style={{ color: "#525252", fontSize: "11px" }}>{m.userEmail}</div>
                           {isMemberOwner && (
-                            <span style={{ fontSize: "10px", background: "#f2dfa0", padding: "1px 5px", borderRadius: "3px" }}>
+                            <span style={{ fontSize: "10px", background: "#f5f5f5", padding: "1px 5px", borderRadius: "3px" }}>
                               OWNER
                             </span>
                           )}
@@ -1285,9 +1285,9 @@ export default function BusinessDashboard() {
                                 key={r}
                                 style={{
                                   background: r.includes("owner")
-                                    ? "#d4edda"
+                                    ? "#f5f5f5"
                                     : r.includes("manager")
-                                    ? "#d1ecf1"
+                                    ? "#f5f5f5"
                                     : "#e2e3e5",
                                   padding: "2px 6px",
                                   borderRadius: "4px",
@@ -1306,7 +1306,7 @@ export default function BusinessDashboard() {
                               <strong>{unit.name}</strong> ({unit.type})
                             </span>
                           ) : (
-                            <span style={{ color: "#8a9e96" }}>Company Root / All</span>
+                            <span style={{ color: "#6b6b6b" }}>Company Root / All</span>
                           )}
                         </td>
                         <td style={{ padding: "14px" }}>
@@ -1315,7 +1315,7 @@ export default function BusinessDashboard() {
                           ) : isSupervisor ? (
                             <span className="badge waiting">Role without Grant</span>
                           ) : (
-                            <span style={{ color: "#799187" }}>Not Supervisor</span>
+                            <span style={{ color: "#6b6b6b" }}>Not Supervisor</span>
                           )}
                         </td>
                         <td style={{ padding: "14px" }}>
@@ -1351,9 +1351,9 @@ export default function BusinessDashboard() {
                                   });
                                 }}
                                 style={{
-                                  background: "#fceed4",
-                                  border: "1px solid #d99f43",
-                                  color: "#734a0a",
+                                  background: "#f5f5f5",
+                                  border: "1px solid #8a8a8a",
+                                  color: "#0a0a0a",
                                   borderRadius: "6px",
                                   fontSize: "11px",
                                   padding: "4px 8px",
@@ -1377,9 +1377,9 @@ export default function BusinessDashboard() {
                                   });
                                 }}
                                 style={{
-                                  background: "#f0f2f1",
-                                  border: "1px solid #b3c2bb",
-                                  color: "#30423a",
+                                  background: "#f5f5f5",
+                                  border: "1px solid #e5e5e5",
+                                  color: "#0a0a0a",
                                   borderRadius: "6px",
                                   fontSize: "11px",
                                   padding: "4px 8px",
@@ -1402,9 +1402,9 @@ export default function BusinessDashboard() {
                                   });
                                 }}
                                 style={{
-                                  background: "#fce6e6",
-                                  border: "1px solid #e08484",
-                                  color: "#8c1b1b",
+                                  background: "#fdecee",
+                                  border: "1px solid #d90429",
+                                  color: "#a80320",
                                   borderRadius: "6px",
                                   fontSize: "11px",
                                   padding: "4px 8px",
@@ -1458,16 +1458,16 @@ export default function BusinessDashboard() {
                       <div
                         key={task.id}
                         style={{
-                          border: "1px solid #d4dfda",
+                          border: "1px solid #e5e5e5",
                           borderRadius: "12px",
                           padding: "18px",
-                          background: isPending ? "#fdfbf7" : "#f4f8f6",
+                          background: isPending ? "#ffffff" : "#ffffff",
                         }}
                       >
                         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
                           <div>
                             <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-                              <strong style={{ fontSize: "15px", color: "#243b31" }}>
+                              <strong style={{ fontSize: "15px", color: "#0a0a0a" }}>
                                 Student: {task.studentEmail}
                               </strong>
                               <span
@@ -1477,7 +1477,7 @@ export default function BusinessDashboard() {
                                 {task.status.toUpperCase()}
                               </span>
                             </div>
-                            <div style={{ fontSize: "12px", color: "#5d736b", marginTop: "6px" }}>
+                            <div style={{ fontSize: "12px", color: "#525252", marginTop: "6px" }}>
                               Previous Supervisor: <strong>{task.previousSupervisorEmail}</strong> | Entry Date:{" "}
                               <code>{task.entryDate}</code> | Reason: <em>{task.reason}</em>
                             </div>
@@ -1486,10 +1486,10 @@ export default function BusinessDashboard() {
                                 style={{
                                   marginTop: "8px",
                                   padding: "8px 12px",
-                                  background: "#e8f4ed",
+                                  background: "#f5f5f5",
                                   borderRadius: "6px",
                                   fontSize: "12px",
-                                  color: "#204d35",
+                                  color: "#0a0a0a",
                                 }}
                               >
                                 <strong>Resolved Decision:</strong> {task.exceptionDecision.decision} by{" "}
@@ -1515,7 +1515,7 @@ export default function BusinessDashboard() {
                             style={{
                               marginTop: "14px",
                               paddingTop: "14px",
-                              borderTop: "1px solid #e0ece6",
+                              borderTop: "1px solid #e5e5e5",
                               display: "flex",
                               flexDirection: "column",
                               gap: "10px",
@@ -1531,7 +1531,7 @@ export default function BusinessDashboard() {
                                 style={{
                                   padding: "8px",
                                   borderRadius: "6px",
-                                  border: "1px solid #aec5cb",
+                                  border: "1px solid #e5e5e5",
                                   marginLeft: "8px",
                                 }}
                               >
@@ -1548,7 +1548,7 @@ export default function BusinessDashboard() {
                               style={{
                                 padding: "8px 12px",
                                 borderRadius: "6px",
-                                border: "1px solid #aec5cb",
+                                border: "1px solid #e5e5e5",
                                 fontSize: "12px",
                               }}
                             />
@@ -1603,7 +1603,7 @@ export default function BusinessDashboard() {
                       value={moveUnitId}
                       onChange={(e) => setMoveUnitId(e.target.value)}
                       required
-                      style={{ padding: "10px", borderRadius: "8px", border: "1px solid #aec5cb", background: "#fff" }}
+                      style={{ padding: "10px", borderRadius: "8px", border: "1px solid #e5e5e5", background: "#ffffff" }}
                     >
                       <option value="">Select unit...</option>
                       {currentOrg.units.map((u) => (
@@ -1619,7 +1619,7 @@ export default function BusinessDashboard() {
                     <select
                       value={moveTargetParentId}
                       onChange={(e) => setMoveTargetParentId(e.target.value)}
-                      style={{ padding: "10px", borderRadius: "8px", border: "1px solid #aec5cb", background: "#fff" }}
+                      style={{ padding: "10px", borderRadius: "8px", border: "1px solid #e5e5e5", background: "#ffffff" }}
                     >
                       <option value="root">Company Root (No parent)</option>
                       {currentOrg.units.map((u) => (
@@ -1660,7 +1660,7 @@ export default function BusinessDashboard() {
                       <select
                         value={newUnitType}
                         onChange={(e) => setNewUnitType(e.target.value as "district" | "location" | "branch")}
-                        style={{ padding: "10px", borderRadius: "8px", border: "1px solid #aec5cb", background: "#fff" }}
+                        style={{ padding: "10px", borderRadius: "8px", border: "1px solid #e5e5e5", background: "#ffffff" }}
                       >
                         <option value="branch">Branch (Training Site)</option>
                         <option value="location">Location (Grouping)</option>
@@ -1673,7 +1673,7 @@ export default function BusinessDashboard() {
                       <select
                         value={newUnitParentId}
                         onChange={(e) => setNewUnitParentId(e.target.value)}
-                        style={{ padding: "10px", borderRadius: "8px", border: "1px solid #aec5cb", background: "#fff" }}
+                        style={{ padding: "10px", borderRadius: "8px", border: "1px solid #e5e5e5", background: "#ffffff" }}
                       >
                         <option value="root">Company Root</option>
                         {currentOrg.units.map((u) => (
@@ -1722,24 +1722,24 @@ export default function BusinessDashboard() {
                 </p>
 
                 <div className="metric-row" style={{ marginTop: "18px" }}>
-                  <div className="metric-panel" style={{ background: "#f5f9f7", border: "1px solid #d0e0d8" }}>
+                  <div className="metric-panel" style={{ background: "#ffffff", border: "1px solid #e5e5e5" }}>
                     <span className="eyebrow">APPROVED TRAINING SITES</span>
                     <strong>{currentOrg.units.filter((u) => u.isTrainingSite).length}</strong>
                     <span>Verified physical facilities</span>
                   </div>
-                  <div className="metric-panel" style={{ background: "#f5f9f7", border: "1px solid #d0e0d8" }}>
+                  <div className="metric-panel" style={{ background: "#ffffff", border: "1px solid #e5e5e5" }}>
                     <span className="eyebrow">ACTIVE STUDENTS</span>
                     <strong>{state.placements.filter((p) => p.businessId === currentOrg.id && p.status === "active").length}</strong>
                     <span>Currently placed</span>
                   </div>
-                  <div className="metric-panel" style={{ background: "#f5f9f7", border: "1px solid #d0e0d8" }}>
+                  <div className="metric-panel" style={{ background: "#ffffff", border: "1px solid #e5e5e5" }}>
                     <span className="eyebrow">TOTAL STAFF MEMBERS</span>
                     <strong>{state.memberships.filter((m) => m.organizationId === currentOrg.id && m.active).length}</strong>
                     <span>Across all tiers</span>
                   </div>
-                  <div className="metric-panel" style={{ background: "#f5f9f7", border: "1px solid #d0e0d8" }}>
+                  <div className="metric-panel" style={{ background: "#ffffff", border: "1px solid #e5e5e5" }}>
                     <span className="eyebrow">UNRESOLVED HANDOVERS</span>
-                    <strong style={{ color: queues.pendingHandovers.length > 0 ? "#b32727" : "inherit" }}>
+                    <strong style={{ color: queues.pendingHandovers.length > 0 ? "#a80320" : "inherit" }}>
                       {queues.pendingHandovers.length}
                     </strong>
                     <span>Escalated items</span>
@@ -1757,9 +1757,9 @@ export default function BusinessDashboard() {
                           key={branch.id}
                           style={{
                             padding: "12px 16px",
-                            border: "1px solid #cce0d6",
+                            border: "1px solid #e5e5e5",
                             borderRadius: "8px",
-                            background: "#fbfdfc",
+                            background: "#ffffff",
                             display: "flex",
                             justifyContent: "space-between",
                             alignItems: "center",
@@ -1767,7 +1767,7 @@ export default function BusinessDashboard() {
                         >
                           <div>
                             <strong>{branch.name}</strong>
-                            <div style={{ fontSize: "11px", color: "#647d73" }}>{branch.address ?? "Physical training location"}</div>
+                            <div style={{ fontSize: "11px", color: "#525252" }}>{branch.address ?? "Physical training location"}</div>
                           </div>
                           <span className="badge success">Verified Site ✓</span>
                         </div>
@@ -1779,12 +1779,12 @@ export default function BusinessDashboard() {
 
             {/* Ownership Transfer Flow */}
             <div className="stack">
-              <div className="panel" style={{ border: "1px solid #e0c8c8" }}>
-                <span className="eyebrow" style={{ color: "#872b2b" }}>
+              <div className="panel" style={{ border: "1px solid #e5e5e5" }}>
+                <span className="eyebrow" style={{ color: "#a80320" }}>
                   CRITICAL GOVERNANCE ACTION
                 </span>
                 <h2>Ownership Transfer</h2>
-                <p style={{ fontSize: "12px", color: "#546e65", marginTop: "6px" }}>
+                <p style={{ fontSize: "12px", color: "#525252", marginTop: "6px" }}>
                   Transfer the legal ownership of <strong>{currentOrg.name}</strong> to an eligible recipient.
                   Last-owner protection blocks deletion; this transfer is atomic and audited.
                 </p>
@@ -1821,7 +1821,7 @@ export default function BusinessDashboard() {
                       onChange={(e) => setTransferConfirmed(e.target.checked)}
                       required
                     />
-                    <label htmlFor="transferConfirm" style={{ fontSize: "12px", color: "#8c2828", cursor: "pointer" }}>
+                    <label htmlFor="transferConfirm" style={{ fontSize: "12px", color: "#a80320", cursor: "pointer" }}>
                       I confirm that I am relinquishing primary owner authority over this business entity.
                     </label>
                   </div>
@@ -1829,8 +1829,8 @@ export default function BusinessDashboard() {
                   <button
                     type="submit"
                     style={{
-                      background: "#a62424",
-                      color: "#fff",
+                      background: "#d90429",
+                      color: "#ffffff",
                       border: "none",
                       borderRadius: "8px",
                       padding: "12px 18px",
@@ -1868,27 +1868,27 @@ export default function BusinessDashboard() {
                   <div
                     key={log.id}
                     style={{
-                      borderBottom: "1px solid #e3ebe7",
+                      borderBottom: "1px solid #e5e5e5",
                       paddingBottom: "10px",
                       fontSize: "12px",
                     }}
                   >
                     <div style={{ display: "flex", justifyContent: "space-between" }}>
                       <strong>{log.action}</strong>
-                      <span style={{ color: "#778d84", fontSize: "11px" }}>{new Date(log.timestamp).toLocaleString()}</span>
+                      <span style={{ color: "#6b6b6b", fontSize: "11px" }}>{new Date(log.timestamp).toLocaleString()}</span>
                     </div>
-                    <div style={{ color: "#50695f", marginTop: "3px" }}>
+                    <div style={{ color: "#525252", marginTop: "3px" }}>
                       Actor: <strong>{log.actorEmail}</strong>
                     </div>
                     <div
                       style={{
-                        background: "#f6faf8",
+                        background: "#ffffff",
                         padding: "6px 10px",
                         borderRadius: "6px",
                         fontFamily: "monospace",
                         fontSize: "11px",
                         marginTop: "5px",
-                        color: "#284236",
+                        color: "#0a0a0a",
                         overflowX: "auto",
                       }}
                     >
@@ -1924,7 +1924,7 @@ export default function BusinessDashboard() {
                 boxShadow: "0 20px 40px rgba(0,0,0,0.25)",
               }}
             >
-              <h2 style={{ fontSize: "20px", margin: "0 0 10px", color: "#192e24" }}>
+              <h2 style={{ fontSize: "20px", margin: "0 0 10px", color: "#0a0a0a" }}>
                 Confirm Scoped Removal:{" "}
                 {removalTarget.type === "supervisor_role"
                   ? "Revoke Supervisor Role"
@@ -1932,20 +1932,20 @@ export default function BusinessDashboard() {
                   ? "Remove From Unit"
                   : "Remove From Organization"}
               </h2>
-              <p style={{ fontSize: "13px", color: "#546e65", lineHeight: 1.5, margin: 0 }}>
+              <p style={{ fontSize: "13px", color: "#525252", lineHeight: 1.5, margin: 0 }}>
                 Target: <strong>{removalTarget.email}</strong> ({removalTarget.name ?? "Member"})
               </p>
 
               {/* Impact summary explanation */}
               <div
                 style={{
-                  background: "#f9f6ef",
-                  border: "1px solid #ebd9b5",
+                  background: "#f5f5f5",
+                  border: "1px solid #e5e5e5",
                   borderRadius: "8px",
                   padding: "12px 14px",
                   margin: "16px 0",
                   fontSize: "12px",
-                  color: "#6b4f17",
+                  color: "#0a0a0a",
                   lineHeight: 1.5,
                 }}
               >
@@ -1990,7 +1990,7 @@ export default function BusinessDashboard() {
                     width: "100%",
                     padding: "10px",
                     borderRadius: "8px",
-                    border: "1px solid #a8c2b7",
+                    border: "1px solid #e5e5e5",
                     marginTop: "4px",
                   }}
                   required
@@ -2012,7 +2012,7 @@ export default function BusinessDashboard() {
                   type="button"
                   onClick={executeRemoval}
                   style={{
-                    background: "#ba2727",
+                    background: "#d90429",
                     color: "#ffffff",
                     border: "none",
                     borderRadius: "8px",

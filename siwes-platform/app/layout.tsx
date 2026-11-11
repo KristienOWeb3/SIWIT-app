@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import "./platform-brand.css";
 
 export const metadata: Metadata = {
   title: "SIWIT app | Industrial training, clearly recorded",

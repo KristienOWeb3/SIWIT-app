@@ -3,8 +3,8 @@
   "configurations": [
     {
       "name": "siwes-dev",
-      "runtimeExecutable": "bash",
-      "runtimeArgs": ["-c", "cd siwes-platform && npm run dev"],
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["--prefix", "siwes-platform", "run", "dev"],
       "port": 3000
     }
   ]

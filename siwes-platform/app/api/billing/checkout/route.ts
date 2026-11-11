@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
-import { adminClient } from "@/lib/supabase";
-import { caller, fail } from "@/lib/server";
-import { annualAmountKobo, createBankTransfer } from "@/lib/opay";
+import { adminClient } from "../../../../lib/supabase";
+import { caller, fail } from "../../../../lib/server";
+import { annualAmountKobo, createBankTransfer } from "../../../../lib/opay";
 
 export async function POST(req: NextRequest) {
   try {

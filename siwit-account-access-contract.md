@@ -22,6 +22,8 @@ Resolve active memberships only after authentication. One person can belong to s
 
 ## 2. What platform admin verifies
 
+Provider decision, 19 October 2026: use [Prembly Basic CAC lookup, with Advanced escalation](siwit-prembly-kyb-backend-plan.md), as registration evidence in business review. Match entity type/number/name and inspect actual registration status. A successful request or provider `VERIFIED` label cannot set the SIWIT organisation to Verified. Current representative authority and actual training-site evidence still require an authorised admin decision. Errors/not-found results enter retry/manual review, not automatic approval or fraud rejection. Restrict detailed evidence to authorised reviewers. This creates no additional school, owner or supervisor permissions and does not change the separate evidence-tier policy.
+
 Both entity types have **Pending**, **Returned for information**, **Verified**, **Rejected** and **Suspended** verification states. An approval records the reviewing administrator, evidence checked, decision, reason and timestamp. Returned applications can be corrected; rejected applications require an explicit resubmission. Suspension and restoration are separate audited decisions, not deletion or a silent reset to Verified. Email verification, payment and public listing are separate states and cannot set Verified.
 
 | Entity | Evidence and approval boundary |

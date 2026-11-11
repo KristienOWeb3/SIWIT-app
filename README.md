@@ -5,12 +5,14 @@ Current state: browser-local presentation prototype; documentation updated 1 Oct
 ## Start here
 
 - [Small-business onboarding and Add supervisee flow](siwit-small-business-supervision-flow.md): implemented browser-local pilot journey and remaining server requirements; one owner/director can supervise directly, students supply one-time consent codes, and Student Requests is removed from the pilot.
+- [Supervisor-adding plan](siwit-supervisor-adding-plan.md): proposal of 15 October 2026 for assisted workplace onboarding, verification evidence tiers, SIWIT-run reminders and the placement-desk operating model that makes SIWIT easier for students than the SIWES portal. Pending school review.
 - [Product and delivery plan](siwes-platform-product-plan.md): intended flow, role rules, release phases and outstanding decisions.
+- [Prembly KYB backend plan](siwit-prembly-kyb-backend-plan.md): selected CAC lookup provider, admin-review boundaries, costs to confirm and rollout tests. Planned on 19 October 2026; not a live integration.
 - [Account, verification and delegated-access contract](siwit-account-access-contract.md): authoritative business-staff district/location/branch delegation, owner/staff/supervisor permissions, admin verification, scoped role removal and ownership protection.
 - [Dashboard refinement prompt](siwit-dashboard-refinement-prompt.md): six primary areas with permission-specific business owner/staff views for the next presentation phase.
 - [Supervisor pilot plan](siwit-supervisor-pilot-plan.md): small-business acceptance, supervisor appointment, sign-offs and school-adoption checks; no SIWES API prerequisite.
 - [Project and business brief](SIWIT-project-business-brief.md): complete role flows, revenue model, launch architecture, operating costs, Gemini plan, security controls and rollout economics.
-- [Current business brief PDF](output/pdf/SIWIT-project-business-brief.pdf): refreshed from the Markdown source with small-business/director onboarding and the one-time Add supervisee flow.
+- [Business brief PDF snapshot](output/pdf/SIWIT-project-business-brief.pdf): earlier export covering small-business/director onboarding and Add supervisee. It predates the 19 October Prembly decision; use the Markdown brief and KYB plan for the current backend stack.
 - [Reusable build prompt](siwes-platform-build-prompt.md): implementation guidance and verification expectations.
 - [Institution logbook template contract](siwes-platform-logbook-templates.md): future optional school-specific formats, versioning and ownership.
 - [OPay test scaffold](siwes-platform/BILLING.md): server-side integration instructions. The dashboard billing button only simulates a payment.

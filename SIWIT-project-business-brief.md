@@ -17,7 +17,7 @@ There is no school-controlled placement flow. The student chooses a desired trai
 
 The core business is institution-funded software. A school pays for 365 days of access and covers its students' core use. Additional revenue can come from onboarding, optional AI allowances, premium enterprise administration and custom integrations. Students should not need to pay to submit compulsory SIWES work.
 
-The recommended production stack is Next.js on Vercel, Supabase for PostgreSQL/Auth/private file storage, Cloudflare for DNS/CDN/WAF and abuse protection, Resend for transactional email, OPay for institution payments, and Gemini for tightly scoped writing and document assistance.
+The recommended production stack is Next.js on Vercel, Supabase for PostgreSQL/Auth/private file storage, Cloudflare for DNS/CDN/WAF and abuse protection, Resend for transactional email, OPay for institution payments, Prembly for server-side CAC business-registration lookup, and Gemini for tightly scoped writing and document assistance. Prembly was selected for the backend plan on 19 October 2026; production access, pricing and integration remain unverified. Follow [the KYB backend plan](siwit-prembly-kyb-backend-plan.md).
 
 ## 2. Product boundaries
 
@@ -244,6 +244,7 @@ Target at least 70% gross margin after direct support stabilises. Infrastructure
 | File storage | Supabase private Storage | Logos, profile photos, work photos, templates and generated files |
 | Transactional email | Resend | OTPs, email-bound invitation claims and notices |
 | Institution payments | OPay | Transfer/checkout, webhook confirmation and reconciliation |
+| Business-registration verification | Prembly Basic CAC; Advanced when needed | Registry evidence for admin KYB review; does not establish representative authority, site approval or supervisor permissions |
 | Workplace discovery | Curated directory plus Google Maps/Places | Course-related search and branch selection |
 | AI | Gemini API, paid tier | Structured writing help, summaries and presentation outlines |
 | Document generation | Background job worker | Deterministic PDF/PPTX generation from approved templates |
@@ -287,6 +288,8 @@ For 500 students over 24 weeks:
 - Resend's 50,000 emails per month is ample if OTP resend abuse is rate-limited.
 
 ### Variable costs and thresholds
+
+- Prembly is a variable business-onboarding cost outside the fixed hosting baseline. Budget billable Basic/Advanced attempts, applicable fees/taxes and manual-review labour; confirm current rates, retry charges and minimum funding before production. No current price is assumed. Reuse valid business checks across student attachments under the review policy. See [cost and procurement gates](siwit-prembly-kyb-backend-plan.md#cost-and-procurement-gates).
 
 - Supabase includes 100 GB file storage, then lists storage at about $0.021 per GB-month; 250 GB egress is included, then $0.09/GB. It includes 100,000 MAU, then $0.00325/MAU. [Supabase billing details](https://supabase.com/docs/guides/platform/billing-on-supabase)
 - Google Maps/Places is pay-as-you-go. As of the checked price list, Nearby Search includes 5,000 monthly events and then costs $32 per 1,000 in the first paid tier; Autocomplete has a 10,000-event free cap and then costs $2.83 per 1,000. Use an internal curated directory and request only necessary fields so repeated broad searches do not become a major bill. [Google Maps Platform price list](https://developers.google.com/maps/billing-and-pricing/pricing)
@@ -397,6 +400,8 @@ Never activate a plan because the browser returned to a “success” URL. Only 
 
 ## 12. Data model overview
 
+The 19 October KYB addition requires durable business-verification attempts/evidence and separate admin decisions: application revision, entity type/number, provider reference, normalized registry outcome, actor/time and review reason. Keep evidence private and retention-limited. Provider success never creates organisation approval or signing rights. Reuse existing verification/audit records where suitable; see [the detailed plan](siwit-prembly-kyb-backend-plan.md#persistence-privacy-and-request-safety).
+
 The production database should contain at least:
 
 - organisations, institution profiles, enterprise profiles, same-business district/location units, parent relationships and physical branches;
@@ -425,6 +430,7 @@ Current state. The demonstration includes small/medium/large and training-model 
 
 - One verified institution and a limited student cohort.
 - Supabase production project, real email OTP, private storage and audit logging.
+- Prembly Basic CAC server integration, Advanced escalation, matched-status checks and independent representative/site review with audited admin decisions. Complete sandbox validation and vendor/commercial approval before a controlled live trial; route failures to manual/retry review.
 - One-time owner-authority approval, role-aware institution/business staff invitations, local supervisor-role removal, rostered student claims and protected ownership transfer.
 - One institution template.
 - School/student-referred verified small businesses and skills-training centres, one-person director/supervisor onboarding, one-time codes and atomic Add supervisee acceptance/assignment/notifications with factual logbook prefill.

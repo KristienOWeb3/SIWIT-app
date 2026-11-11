@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { refreshPayment } from "@/lib/billing";
-import { type OPayCallback, validCallback } from "@/lib/opay";
-import { adminClient } from "@/lib/supabase";
+import { refreshPayment } from "../../../../lib/billing";
+import { type OPayCallback, validCallback } from "../../../../lib/opay";
+import { adminClient } from "../../../../lib/supabase";
 
 export async function POST(req: NextRequest) {
   try {

@@ -26,6 +26,8 @@ Before implementation is treated as school-approved, the coordinator must settle
 
 ## Employer-controlled acceptance and supervisor appointment
 
+Backend update, 19 October 2026: add [Prembly CAC lookup](siwit-prembly-kyb-backend-plan.md) to business-registration checks. It supplies evidence to platform review; it does not verify representative authority or a training site, appoint supervisors, accept students or confer ITF approval. Validate in sandbox and confirm pricing/access before production. Retain manual review for inconclusive results and provider outages. Existing school-adoption decisions and evidence requirements remain separate.
+
 ### Normal path for the small-business pilot
 
 1. A school/student introduces a willing small business or learning centre. Onboarding starts with declared Small/Medium/Large size, training type, actual site and whether the director supervises personally. Platform admin independently verifies business identity, business-email control, website, physical training site and representative authority once. A director can explicitly receive owner, supervisor and site-scoped accept-and-supervise grants together; no extra staff or self-invitation is needed. Otherwise the employer invites one authorised named supervisor.
