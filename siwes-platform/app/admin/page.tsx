@@ -36,10 +36,12 @@ import {
 } from "@/lib/template-registry";
 import { initialDemoState } from "@/lib/demo";
 import LogbookDocument from "../logbook-document";
+import AdminWaitlist from "@/components/admin-waitlist";
 
-type TabId = "queue" | "directory" | "templates" | "audit" | "support";
+type TabId = "queue" | "waitlist" | "directory" | "templates" | "audit" | "support";
 const ADMIN_NAV: ManagementNavItem[] = [
   { id: "queue", label: "Verification queue", shortLabel: "Review", icon: "clipboard" },
+  { id: "waitlist", label: "Waitlist", shortLabel: "Waitlist", icon: "users" },
   { id: "directory", label: "Organization directory", shortLabel: "Directory", icon: "briefcase" },
   { id: "templates", label: "University templates", shortLabel: "Templates", icon: "document" },
   { id: "audit", label: "Activity log", shortLabel: "Activity", icon: "document" },
@@ -865,6 +867,8 @@ export default function AdminConsolePage() {
               </button>
             </div>
           )}
+
+          {activeTab === "waitlist" && <AdminWaitlist />}
 
           {/* TAB 1: ENTITY VERIFICATION QUEUE */}
           {activeTab === "queue" && (

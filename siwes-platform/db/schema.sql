@@ -323,6 +323,31 @@ alter table public.review_links enable row level security;
 alter table public.review_link_items enable row level security;
 alter table public.review_messages enable row level security;
 
+-- Waitlist: short interest form for schools and businesses. The placement desk
+-- follows up and collects full onboarding details (CAC number, branch addresses,
+-- supervisors). A "both" submission is two rows sharing one submission_id.
+create table public.waitlist_applications (
+  id uuid primary key default gen_random_uuid(),
+  submission_id uuid not null,
+  kind text not null check (kind in ('school','business')),
+  status text not null default 'pending' check (status in ('pending','contacted','onboarding','onboarded','declined')),
+  organisation_name text not null check (length(trim(organisation_name)) between 2 and 160),
+  state text not null,
+  city text not null,
+  contact_name text not null,
+  contact_role text not null,
+  contact_email text not null,
+  contact_phone text not null,
+  official_email_domain boolean not null default false,
+  details jsonb not null default '{}'::jsonb,
+  notes text,
+  created_at timestamptz not null default now()
+);
+create unique index waitlist_one_per_org_contact
+  on public.waitlist_applications (kind, lower(organisation_name), contact_email);
+create index idx_waitlist_status_created on public.waitlist_applications (status, created_at desc);
+alter table public.waitlist_applications enable row level security;
+
 -- No anon/authenticated table grants. Next.js API routes are the sole data gateway.
 revoke all on all tables in schema public from anon, authenticated;
 
