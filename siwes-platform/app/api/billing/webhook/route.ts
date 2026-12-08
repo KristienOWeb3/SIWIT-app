@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { refreshPayment } from "../../../../lib/billing";
 import { type OPayCallback, validCallback } from "../../../../lib/opay";
-import { adminClient } from "../../../../lib/supabase";
+import { query } from "../../../../lib/database";
 
 export async function POST(req: NextRequest) {
   try {
@@ -9,11 +9,11 @@ export async function POST(req: NextRequest) {
     if (!validCallback(callback)) return new NextResponse(null, { status: 401 });
     const payment = await refreshPayment(callback.payload.reference);
     if (!payment) return new NextResponse(null, { status: 404 });
-    const { error } = await adminClient().from("payment_attempts").update({
-      opay_transaction_id: callback.payload.transactionId,
-      last_callback_at: new Date().toISOString(),
-    }).eq("id", payment.id);
-    if (error) throw error;
+    await query(`
+      update public.payment_attempts
+      set opay_transaction_id = $1, last_callback_at = now()
+      where id = $2
+    `, [callback.payload.transactionId, payment.id]);
     return NextResponse.json({ ok: true });
   } catch (error) {
     console.error("OPay callback failed", error);

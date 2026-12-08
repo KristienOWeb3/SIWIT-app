@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { adminClient, publicClient } from "@/lib/supabase";
+import { publicClient } from "@/lib/supabase";
+import { maybeOne } from "@/lib/database";
 import { emailDomain, fail, isInstitutionalDomain } from "@/lib/server";
 
 export async function POST(req: NextRequest) {
@@ -9,10 +10,12 @@ export async function POST(req: NextRequest) {
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return fail("Enter a valid email address.");
     if (kind === "student") {
       if (!institutionId) return fail("Choose your institution.");
-      const { data } = await adminClient().from("memberships").select("id")
-        .eq("institution_id", institutionId).eq("email", email).eq("role", "student")
-        .eq("active", true).maybeSingle();
-      if (!data) return fail("This address is not on the institution's student list.", 403);
+      const membership = await maybeOne(
+        `select id from public.memberships
+         where institution_id::text = $1 and email = $2 and role = 'student' and active`,
+        [String(institutionId), email],
+      );
+      if (!membership) return fail("This address is not on the institution's student list.", 403);
     } else if (kind === "institution") {
       if (!isInstitutionalDomain(emailDomain(email))) {
         return fail("Use an official institution email address.", 403);

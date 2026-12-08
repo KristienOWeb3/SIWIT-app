@@ -1,23 +1,180 @@
 import Link from "next/link";
 import "./site.css";
 
+const trainingSteps = [
+  ["School adds eligible students", "Students verify the email on their school roster and confirm their particulars."],
+  ["Student agrees a placement", "After agreeing the dates and site with the workplace, the student shares a one-time supervision code."],
+  ["Named supervisor accepts", "An invited supervisor previews the agreed terms and accepts the student for that training period."],
+  ["Daily entries, weekly sign-off", "Students record each day. Supervisors review attendance and work, then sign or return the week."],
+  ["Logbook ready for submission", "The university follows each student’s progress. Completed records can be printed in the school’s format."],
+];
+
+const sampleWorkspaces = [
+  { label: "Student", description: "Record a day and see what your week still needs.", route: "/student" },
+  { label: "Workplace supervisor", description: "Add a supervisee and review their work.", route: "/workplace" },
+  { label: "University office", description: "Follow student progress and check readiness.", route: "/institution" },
+  { label: "Business owner", description: "Manage a training site and invite named supervisors.", route: "/business" },
+];
+
 export default function Home() {
-  return <div className="site-page">
-    <header className="site-header">
-      <Link className="site-brand" href="/" aria-label="SIWIT app home"><span className="site-mark">S</span><span>SIWIT app</span></Link>
-      <nav className="site-nav" aria-label="Main navigation"><Link className="current" href="/">Home</Link><Link href="/about">About us</Link><Link href="/services">Services</Link><Link href="/products">Products</Link></nav>
-      <Link className="site-header-action" href="/sign-in">Open demo</Link>
-    </header>
-    <main>
-      <section className="site-hero">
-        <div className="site-hero-copy"><span className="site-overline">Industrial training, in one place</span><h1>Keep the work.<br />Keep the record.</h1><p>SIWIT app gives students, workplace supervisors, and institutions a clear place to manage industrial training. Explore the current demo and see how each side works.</p><div className="site-actions"><Link className="site-button site-button-dark" href="/sign-in">Open the demo</Link><Link className="site-text-link" href="/waitlist">Join the waitlist</Link><Link className="site-text-link" href="/services">How it works</Link></div><span className="site-hero-note">Prototype preview. Sign-in and records are simulated for presentation.</span></div>
-        <div className="site-hero-image" role="img" aria-label="Student and workplace supervisor reviewing work on a laptop" />
-      </section>
-      <section className="site-section site-intro"><div><span className="site-overline">The training record</span><h2>From the first workday to the final report.</h2></div><p>A student can find a training centre related to their course, record daily work, and share progress with a supervisor. The institution keeps a view of its students and their submitted work.</p></section>
-      <section className="site-steps" aria-label="How SIWIT app works"><article><span>01</span><h3>School adds students</h3><p>The institution enters each student’s email, registration number, and department for the training year.</p></article><article><span>02</span><h3>Connect with a supervisor</h3><p>Students agree a place with the workplace and share a one-time consent code with its authorised supervisor.</p></article><article><span>03</span><h3>Work is recorded daily</h3><p>The supervisor accepts the code and adds the student as a supervisee. Students record their work during the agreed training period.</p></article></section>
-      <section className="site-section site-audience"><div className="site-section-head"><span className="site-overline">Explore the demo</span><h2>A separate space for each role.</h2></div><div className="site-audience-grid"><article><span className="site-card-index">01 / STUDENT</span><h3>Student dashboard</h3><p>Choose a desired training centre, write daily entries, and prepare your report.</p><Link href="/student">View student demo</Link></article><article><span className="site-card-index">02 / WORKPLACE</span><h3>Workplace dashboard</h3><p>Add supervisees with their consent codes and supervise the students working at your organisation.</p><Link href="/workplace">View workplace demo</Link></article><article><span className="site-card-index">03 / INSTITUTION</span><h3>Institution dashboard</h3><p>Add eligible students and follow their training records.</p><Link href="/institution">View institution demo</Link></article></div></section>
-      <section className="site-closer"><div><span className="site-overline">Ready to look around?</span><h2>Start with a role.</h2></div><div className="site-actions" style={{ marginTop: 0 }}><Link className="site-button site-button-light" href="/waitlist">Join the waitlist</Link><Link className="site-button site-button-light" href="/sign-in">Open demo sign-in</Link></div></section>
-    </main>
-    <footer className="site-footer"><Link className="site-brand" href="/"><span className="site-mark">S</span><span>SIWIT app</span></Link><span>Industrial training, organised.</span><nav aria-label="Footer navigation"><Link href="/waitlist">Waitlist</Link><Link href="/about">About</Link><Link href="/services">Services</Link><Link href="/products">Products</Link><Link href="/itf">ITF preview</Link><Link href="/admin">Admin preview</Link></nav></footer>
-  </div>;
+  return (
+    <div className="site-page siwit-landing">
+      <header className="site-header">
+        <Link className="site-brand" href="/" aria-label="SIWIT app home">
+          <span className="site-mark" aria-hidden="true">S</span><span>SIWIT app</span>
+        </Link>
+        <nav className="site-nav" aria-label="Main navigation">
+          <a href="#how-it-works">How it works</a>
+          <a href="#universities">For universities</a>
+          <a href="#workplaces">For workplaces</a>
+          <Link href="/about">About</Link>
+        </nav>
+        <div className="landing-header-actions">
+          <Link className="site-header-action" href="/sign-in">Sign in</Link>
+          <Link className="site-button site-button-dark" href="/waitlist">Join the pilot</Link>
+        </div>
+      </header>
+
+      <main>
+        <section className="site-hero">
+          <div className="site-hero-copy">
+            <span className="site-overline">SIWES for Nigerian universities</span>
+            <h1>Follow industrial training, week by week.</h1>
+            <p>See where your students are placed, what they recorded, who signed each week and what’s still needed for submission.</p>
+            <div className="site-actions">
+              <Link className="site-button site-button-dark" href="/waitlist">Join the pilot waitlist</Link>
+              <a className="site-button site-button-light" href="#sample-workspaces">Try the sample workspaces</a>
+            </div>
+            <span className="site-hero-note">SIWIT operates independently of the Industrial Training Fund.</span>
+          </div>
+
+          <div className="site-content-grid landing-preview">
+            <article aria-labelledby="landing-preview-heading">
+              <div className="landing-preview-header">
+                <div>
+                  <span className="site-overline">University office</span>
+                  <h2 id="landing-preview-heading">Training progress</h2>
+                </div>
+                <span className="badge">Sample data</span>
+              </div>
+              <dl className="landing-preview-metrics">
+                <div><dt>Placed and active</dt><dd>48</dd></div>
+                <div><dt>Not yet placed</dt><dd>6</dd></div>
+                <div><dt>Weeks awaiting sign-off</dt><dd>9</dd></div>
+              </dl>
+              <ul className="landing-preview-students">
+                <li><span>Chiamaka Obi</span><span>Week 9 awaiting sign-off</span></li>
+                <li><span>Tunde Adeyemi</span><span>Up to date</span></li>
+                <li><span>Halima Bello</span><span>No placement yet</span></li>
+              </ul>
+            </article>
+          </div>
+        </section>
+
+        <section className="site-section landing-workflow" id="how-it-works">
+          <div className="site-section-head">
+            <span className="site-overline">How it works</span>
+            <h2>One training record, from placement to submission.</h2>
+          </div>
+          <ol className="site-steps">
+            {trainingSteps.map(([title, description], index) => (
+              <li key={title}>
+                <article>
+                  <span aria-hidden="true">{index + 1}</span>
+                  <h3>{title}</h3>
+                  <p>{description}</p>
+                </article>
+              </li>
+            ))}
+          </ol>
+          <div className="site-content-grid landing-audiences">
+            <article id="universities">
+              <span className="site-overline">For universities</span>
+              <h2>See who is placed, who is behind and who is ready.</h2>
+              <ul>
+                <li>Add students to the eligible roster.</li>
+                <li>Follow placements and weekly sign-offs.</li>
+                <li>Open each completed logbook from the student’s record.</li>
+              </ul>
+              <Link className="site-text-link" href="/waitlist">Join the university pilot</Link>
+            </article>
+            <article id="workplaces">
+              <span className="site-overline">For training workplaces</span>
+              <h2>Connect students and review their training.</h2>
+              <ul>
+                <li>Register the business and the site where students train.</li>
+                <li>Invite each supervisor to their own account.</li>
+                <li>Review attendance and work, then sign or return the week.</li>
+              </ul>
+              <Link className="site-text-link" href="/sign-up">Register a training workplace</Link>
+            </article>
+          </div>
+        </section>
+
+        <div className="site-section landing-pilot">
+          <section className="site-closer" aria-labelledby="landing-pilot-heading">
+            <div>
+              <span className="site-overline">University pilot</span>
+              <h2 id="landing-pilot-heading">Start with one department and the workplaces it uses.</h2>
+              <p>Tell us about your school. The placement desk will follow up about eligibility and getting set up.</p>
+            </div>
+            <div className="site-note">
+              <strong>What happens next</strong>
+              <p>Register your interest first. You’ll set up an account separately.</p>
+              <Link className="site-button site-button-dark" href="/waitlist">Join the pilot waitlist</Link>
+              <p>Already invited? <Link className="site-text-link" href="/sign-in">Sign in</Link></p>
+            </div>
+          </section>
+        </div>
+
+        <section className="site-section site-audience" id="sample-workspaces">
+          <div className="site-section-head">
+            <span className="site-overline">Sample workspaces</span>
+            <h2>Look around before you sign up.</h2>
+            <p>The demo uses fictional people and records.</p>
+          </div>
+          <div className="site-audience-grid">
+            {sampleWorkspaces.map((workspace) => (
+              <article key={workspace.route}>
+                <h3><Link href={workspace.route}>{workspace.label}</Link></h3>
+                <p>{workspace.description}</p>
+              </article>
+            ))}
+          </div>
+        </section>
+
+        <section className="site-section site-future landing-access">
+          <div>
+            <span className="site-overline">Common questions</span>
+            <h2>Getting access</h2>
+          </div>
+          <dl>
+            <dt><strong>I’m a student. How do I get in?</strong></dt>
+            <dd>Sign in with the email your school has added to its SIWES roster. Contact your school office if it can’t find your record.</dd>
+            <dt><strong>I supervise students at work.</strong></dt>
+            <dd>Your employer invites you by email to a named training site. Use that email to sign in.</dd>
+            <dt><strong>Who decides what counts as an official submission?</strong></dt>
+            <dd>Each university sets its own submission requirements.</dd>
+          </dl>
+        </section>
+      </main>
+
+      <footer className="site-footer">
+        <div className="landing-footer-copy">
+          <Link className="site-brand" href="/">SIWIT app</Link>
+          <span>Industrial training, organised.</span>
+        </div>
+        <nav aria-label="Footer navigation">
+          <Link href="/about">About</Link>
+          <Link href="/services">Services</Link>
+          <Link href="/products">Products</Link>
+          <Link href="/waitlist">Waitlist</Link>
+          <Link href="/brand">Brand kit</Link>
+          <Link href="/itf">ITF preview</Link>
+          <Link href="/admin">Admin preview</Link>
+          <Link href="/sign-in">Sign in</Link>
+        </nav>
+      </footer>
+    </div>
+  );
 }

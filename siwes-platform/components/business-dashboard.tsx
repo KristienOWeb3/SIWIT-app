@@ -1,9 +1,11 @@
 "use client";
 
 import ManagementShell, { type ManagementNavItem } from "./management-shell";
+import "@/app/redesign-layout.css";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createSessionFromMembership, getUserMemberships, loadSession, saveSession } from "@/lib/demo-auth";
+import { loadDemoState, type DemoState } from "@/lib/demo";
 import { useEffect, useMemo, useState } from "react";
 import {
   AccountContractState,
@@ -19,7 +21,6 @@ import {
   canManageRole,
   delegateSubordinateManager,
   grantSupervisorRole,
-  enablePersonalSupervision,
   hasBusinessCapability,
   invitePilotSupervisor,
   revokeSupervisorInvitation,
@@ -34,6 +35,7 @@ import {
 
 type TabId =
   | "overview"
+  | "sites"
   | "invite"
   | "hierarchy"
   | "delegation"
@@ -51,19 +53,21 @@ interface Persona {
 }
 
 const BUSINESS_NAV: ManagementNavItem[] = [
-  { id: "overview", label: "Business overview", shortLabel: "Overview", icon: "house" },
-  { id: "invite", label: "Invite supervisor", shortLabel: "Invite", icon: "user" },
-  { id: "staff", label: "Staff & supervisors", shortLabel: "Staff", icon: "users" },
-  { id: "audit", label: "Activity log", icon: "document" },
+  { id: "overview", label: "Overview", icon: "house" },
+  { id: "sites", label: "Sites", icon: "location-pin" },
+  { id: "staff", label: "People", icon: "users" },
+  { id: "handovers", label: "Handover", icon: "clipboard" },
+  { id: "audit", label: "Activity", icon: "document" },
 ];
 
 const ADVANCED_NAV: ManagementNavItem[] = [
-  { id: "hierarchy", label: "Locations & teams", icon: "location-pin" },
-  { id: "delegation", label: "Manager delegation", icon: "user" },
-  { id: "handovers", label: "Handover queue", icon: "clipboard" },
-  { id: "structure", label: "Business units", icon: "location-pin" },
-  { id: "owner-ops", label: "Ownership & operations", icon: "settings" },
+  { id: "hierarchy", label: "Locations & teams", icon: "location-pin", group: "ADVANCED" },
+  { id: "delegation", label: "Manager delegation", icon: "user", group: "ADVANCED" },
+  { id: "structure", label: "Business units", icon: "location-pin", group: "ADVANCED" },
+  { id: "owner-ops", label: "Ownership & operations", icon: "settings", group: "ADVANCED" },
 ];
+
+const BUSINESS_DATE = new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Lagos", day: "numeric", month: "short", year: "numeric" });
 
 const PRESET_PERSONAS: Persona[] = [
   {
@@ -107,7 +111,9 @@ const PRESET_PERSONAS: Persona[] = [
 export default function BusinessDashboard() {
   const router = useRouter();
   const [state, setState] = useState<AccountContractState | null>(null);
+  const [pilotTraining, setPilotTraining] = useState<DemoState | null>(null);
   const [activePersonaEmail, setActivePersonaEmail] = useState<string>("coal-owner@example.test");
+  const [signedIn, setSignedIn] = useState(false);
   const [activeOrgId, setActiveOrgId] = useState<string>("coal-city");
   const [selectedUnitId, setSelectedUnitId] = useState<string>("all");
   const [activeTab, setActiveTab] = useState<TabId>("overview");
@@ -159,8 +165,10 @@ export default function BusinessDashboard() {
   useEffect(() => {
     const loaded = loadContractState();
     setState(loaded);
+    setPilotTraining(loadDemoState());
     const session = loadSession();
     if (session && loaded.organizations.some((org) => org.id === session.orgId && org.type === "business")) {
+      setSignedIn(true);
       setActivePersonaEmail(session.email);
       setActiveOrgId(session.orgId);
     }
@@ -242,6 +250,9 @@ export default function BusinessDashboard() {
     return resolveDescendants(selectedUnitId, currentOrg.units).filter((id) => permittedUnitIds.has(id));
   }, [currentOrg, selectedUnitId, permittedUnits, permittedUnitIds]);
 
+  const trainingSites = permittedUnits.filter((site) => site.isTrainingSite && site.address?.trim());
+  const inviteSite = trainingSites.find((site) => site.id === inviteUnitId) ?? trainingSites[0];
+
   // Scoped queues
   const queues = useMemo(() => {
     if (!state || !currentOrg) {
@@ -297,18 +308,10 @@ export default function BusinessDashboard() {
     router.push("/workplace?view=supervisor");
   }
 
-  function handleEnablePersonalSupervision(siteId: string) {
-    if (!state || !currentOrg) return;
-    const result = enablePersonalSupervision(activePersonaEmail, currentOrg.id, siteId, state);
-    if (!result.ok) { setNotice({ type: "error", text: result.error ?? "Personal supervision is unavailable." }); return; }
-    saveAndSync(result.state, "You can now accept supervisees and review their work through this same account.");
-    openSupervision(result.state);
-  }
-
   function handleInviteSupervisor(event: React.FormEvent) {
     event.preventDefault();
     if (!state || !currentOrg) return;
-    const siteId = inviteUnitId || currentOrg.units.find((site) => site.isTrainingSite && site.address)?.id || "";
+    const siteId = inviteSite?.id ?? "";
     const result = invitePilotSupervisor(activePersonaEmail, currentOrg.id, { name: inviteName, email: inviteEmail, siteId }, state);
     if (!result.ok) { setNotice({ type: "error", text: result.error ?? "Invitation could not be created." }); return; }
     saveAndSync(result.state, `Invitation created for ${inviteEmail}. This browser-local demo sends no email; use that email on Sign in and accept the invitation.`);
@@ -528,20 +531,53 @@ export default function BusinessDashboard() {
     return <div className="loading"><p>Loading Business Management Dashboard...</p></div>;
   }
 
+  // ---------- Redesigned overview: sites, named people and recent activity ----------
+  const orgMembers = state.memberships.filter((m) => m.organizationId === currentOrg.id && m.active);
+  const unitName = (id?: string) => currentOrg.units.find((unit) => unit.id === id)?.name ?? "All sites";
+  const memberSiteId = (m: (typeof orgMembers)[number]) => m.unitId ?? m.grants.find((g) => g.scope.unitId || g.scope.branchId)?.scope.unitId ?? m.grants.find((g) => g.scope.branchId)?.scope.branchId;
+  const supervisorsAt = (siteId: string) => orgMembers.filter((m) => m.roles.includes("workplace_supervisor") && m.grants.some((g) => g.scope.unitId === siteId || g.scope.branchId === siteId));
+  const trainingPlacements = pilotTraining ? [pilotTraining.placement, ...(pilotTraining.centerHistory ?? [])].filter((p) => p?.businessId === currentOrg.id && p.status !== "ended") : [];
+  const studentsAt = (siteId: string) => trainingPlacements.filter((p) => p.siteId === siteId).length;
+  const studentsWith = (email: string) => trainingPlacements.filter((p) => p.supervisorEmail?.toLowerCase() === email.toLowerCase()).length;
+  const canLabel = (m: (typeof orgMembers)[number]) => {
+    const caps = new Set(m.grants.map((g) => g.capability));
+    const can = [caps.has("accept_and_supervise") && "Accept students", caps.has("sign_logbook") && "Sign weeks", (caps.has("grant_supervisor") || caps.has("invite_staff" as never)) && "Send invitations"].filter(Boolean);
+    return can.length ? can.join(", ") : m.roles.includes("business_owner") ? "Manage the business" : "View";
+  };
+  const verifiedRecord = currentOrg.verificationHistory.find((record) => record.decision === "verified");
+  const pendingSiteInvites = state.invitations.filter((invitation) => invitation.organizationId === currentOrg.id && invitation.status === "pending");
+  const orgEmails = new Set([...orgMembers.map((m) => m.userEmail), currentOrg.ownerEmail]);
+  const recentActivity = state.auditLogs.filter((log) => log.details?.organizationId === currentOrg.id || log.details?.businessId === currentOrg.id || orgEmails.has(log.actorEmail)).slice(-5).reverse();
+  const handoverLead = queues.pendingHandovers[0];
+  const siteCards = <div className="rd-grid-even">{trainingSites.map((site) => <section key={site.id} className="rd-card">
+    <div className="rd-card-head" style={{ marginBottom: 8 }}><h3>{site.name}</h3><span className={`rd-pill ${currentOrg.verificationStatus === "verified" ? "is-done" : "is-later"}`}>{currentOrg.verificationStatus === "verified" ? "Verified" : "SIWIT is checking"}</span></div>
+    <p>{site.address}</p>
+    {currentOrg.verificationStatus === "verified" ? <p style={{ marginTop: 10, color: "var(--ink)" }}><strong>{supervisorsAt(site.id).length}</strong> {supervisorsAt(site.id).length === 1 ? "supervisor" : "supervisors"} · <strong>{studentsAt(site.id)}</strong> {studentsAt(site.id) === 1 ? "student" : "students"}</p> : <p style={{ marginTop: 10 }}>You can invite supervisors once it is verified.</p>}
+    {hasBusinessCapability(state, activePersonaEmail, currentOrg.id, "sign_logbook", site.id) && hasBusinessCapability(state, activePersonaEmail, currentOrg.id, "accept_and_supervise", site.id) && <button className="rd-link" style={{ marginTop: 10 }} onClick={() => openSupervision(state)}>Open supervision</button>}
+  </section>)}{!trainingSites.length && <section className="rd-card"><h3>No training site yet</h3><p style={{ marginTop: 6 }}>Add the physical address where students train. SIWIT checks it before supervisors can be invited.</p></section>}</div>;
+  const peopleTable = <section className="rd-card is-flush">
+    <div className="rd-card-head" style={{ padding: "16px 20px 0", marginBottom: 6 }}><div><h3>People</h3><p style={{ marginTop: 4 }}>Only named supervisors can accept students or sign weeks.</p></div><button className="rd-secondary" onClick={() => setActiveTab("invite")}>Invite a supervisor</button></div>
+    <div className="rd-table-wrap"><table className="rd-table">
+      <thead><tr><th>Name</th><th>Role and site</th><th>Can</th><th>Students</th><th>Status</th></tr></thead>
+      <tbody>
+        {orgMembers.map((m) => <tr key={m.id}><td><strong>{m.userName ?? m.userEmail}</strong><small>{m.userEmail}</small></td><td>{ROLE_LABELS[m.roles[0]] ?? m.roles[0]} · {m.roles.includes("business_owner") ? "all sites" : unitName(memberSiteId(m))}</td><td>{canLabel(m)}</td><td>{m.roles.includes("workplace_supervisor") ? studentsWith(m.userEmail) : "–"}</td><td>{queues.pendingHandovers.some((task) => task.previousSupervisorEmail === m.userEmail) ? <span className="rd-pill is-attention">Handover needed</span> : <span className="rd-pill is-done">Active</span>}</td></tr>)}
+        {pendingSiteInvites.map((invitation) => <tr key={invitation.id}><td><strong>{invitation.recipientName ?? invitation.recipientEmail}</strong><small>{invitation.recipientEmail}</small></td><td>{ROLE_LABELS[invitation.role] ?? invitation.role} · {unitName(invitation.scope.unitId ?? invitation.scope.branchId)}</td><td>{invitation.role === "workplace_supervisor" ? "Accept students, sign weeks" : "–"}</td><td>–</td><td><span className="rd-pill">Invited · expires {BUSINESS_DATE.format(new Date(invitation.expiresAt))}</span> {invitation.role === "workplace_supervisor" && <button className="rd-link" style={{ marginLeft: 8 }} onClick={() => { const result = revokeSupervisorInvitation(activePersonaEmail, invitation.id, state); if (result.ok) saveAndSync(result.state, "Supervisor invitation revoked."); else setNotice({ type: "error", text: result.error ?? "Could not revoke invitation." }); }}>Revoke</button>}</td></tr>)}
+      </tbody>
+    </table></div>
+  </section>;
   return (
     <ManagementShell
-      context="BUSINESS SPACE"
-      name={currentOrg.name}
+      context={currentOrg.name}
+      name={currentMembership?.userName ?? activePersonaEmail.split("@")[0]}
       role={actorRoleLabel}
-      initials={currentOrg.name.split(" ").slice(0, 2).map((word) => word[0]).join("")}
-      items={advancedAdmin ? [...BUSINESS_NAV.slice(0, 3), ...ADVANCED_NAV, BUSINESS_NAV[3]] : BUSINESS_NAV}
+      org={{ name: currentOrg.name, lines: [currentOrg.verificationStatus === "verified" ? "Verified by SIWIT" : `Verification ${currentOrg.verificationStatus}`, `${trainingSites.length} training ${trainingSites.length === 1 ? "site" : "sites"}`] }}
+      sideExtra={<div className="rd-advanced"><strong>Advanced</strong><small>Units, delegation and ownership. Most businesses never need these.</small><button onClick={() => { setAdvancedAdmin(!advancedAdmin); setActiveTab("overview"); }}>{advancedAdmin ? "Hide advanced" : "Show advanced"}</button></div>}
+      initials={(currentMembership?.userName ?? currentOrg.name).split(" ").slice(0, 2).map((word) => word[0]).join("").toUpperCase()}
+      items={advancedAdmin ? [...BUSINESS_NAV, ...ADVANCED_NAV] : BUSINESS_NAV}
       activeId={activeTab}
       onNavigate={(id) => setActiveTab(id as TabId)}
-      intro="Supervise students yourself or invite a named supervisor to your training site."
-      actions={<>
-        <button className="button outline" onClick={() => { setAdvancedAdmin(!advancedAdmin); setActiveTab("overview"); }}>{advancedAdmin ? "Hide advanced administration" : "Advanced administration"}</button>
-        <details><summary>Demo controls</summary><div className="business-personas">{PRESET_PERSONAS.map((persona) => <button key={persona.email} onClick={() => handleSelectPersona(persona)} aria-pressed={activePersonaEmail === persona.email && activeOrgId === persona.orgId}>{persona.label}</button>)}</div><button className="button outline" onClick={() => { const initial = resetContractState(); setState(initial); setNotice({ type: "info", text: "Contract state reset to initial seed data." }); }}>Reset demo data</button></details>
-      </>}
+      intro="Manage training sites and invite named supervisors."
+      actions={!signedIn ? <details open><summary>Act as</summary><div className="business-personas">{PRESET_PERSONAS.map((persona) => <button key={persona.email} onClick={() => handleSelectPersona(persona)} aria-pressed={activePersonaEmail === persona.email && activeOrgId === persona.orgId}>{persona.label}</button>)}</div><button className="button outline" onClick={() => { const initial = resetContractState(); setState(initial); setNotice({ type: "info", text: "Contract state reset to initial seed data." }); }}>Reset demo data</button></details> : undefined}
     >
         {/* Notice Alert */}
         {notice && (
@@ -585,8 +621,8 @@ export default function BusinessDashboard() {
           </div>
         )}
 
-        {/* Identity & Scope Card */}
-        <div className="business-context">
+        {/* Identity & Scope Card: kept for advanced administration; the sidebar names the business and role. */}
+        {advancedAdmin && <div className="business-context">
           <div
             style={{
               display: "flex",
@@ -744,32 +780,21 @@ export default function BusinessDashboard() {
             </div>
           </div>
           </details>}
-        </div>
+        </div>}
 
-        {activeTab === "overview" && <div className="dash-grid">
-          <div className="dash-left"><section className="panel">
-            <span className="eyebrow">YOUR TRAINING WORKPLACE</span>
-            <h2>Who supervises your students?</h2>
-            <p className="lead">A director, owner or instructor can supervise through their own account. If somebody else supervises, invite them with their personal email.</p>
-            {currentOrg.verificationStatus !== "verified" && <p className="auth-helper">Your application is {currentOrg.verificationStatus}. Platform verification of your business, named representative and physical training site is required before supervision can activate.</p>}
-            <div className="stack" style={{ marginTop: 18 }}>
-              {currentOrg.units.filter((site) => site.isTrainingSite && site.address).map((site) => {
-                const canSupervise = hasBusinessCapability(state, activePersonaEmail, currentOrg.id, "sign_logbook", site.id) && hasBusinessCapability(state, activePersonaEmail, currentOrg.id, "accept_and_supervise", site.id);
-                return <div key={site.id} className="panel">
-                  <h3>{site.name}</h3><p>{site.address}</p>
-                  {canSupervise ? <button className="button dark" onClick={() => openSupervision(state)}>Add supervisee</button> : isOwner && <button className="button dark" disabled={currentOrg.verificationStatus !== "verified"} onClick={() => handleEnablePersonalSupervision(site.id)}>I personally supervise students</button>}
-                </div>;
-              })}
-              <button className="button outline" onClick={() => setActiveTab("invite")}>Invite supervisor</button>
-            </div>
-          </section></div>
-          <div className="stack"><section className="panel">
-            <span className="eyebrow">BUSINESS PROFILE</span><h2>{currentOrg.name}</h2>
-            <p>Declared size: <strong>{currentOrg.metadata?.organizationSize ?? "Not supplied"}</strong></p>
-            <p>Training: <strong>{currentOrg.metadata?.trainingModel === "both" ? "Internship and skills training" : currentOrg.metadata?.trainingModel === "learning_centre" ? "Skills-training / learning centre" : currentOrg.metadata?.trainingModel === "internship" ? "Workplace internship" : "Not supplied"}</strong></p>
-            <p>{currentOrg.metadata?.personalSupervisionRequested ? "You requested personal supervision during onboarding. It activates after platform approval." : "You can invite and remove supervisors without building a staff hierarchy."}</p>
-            <p className="auth-helper">Fictional records and browser-local account verification. No emails are sent by this prototype.</p>
-          </section></div>
+        {activeTab === "overview" && <div className="rd-wide">
+          <div className="rd-split"><span className="rd-eyebrow">{verifiedRecord ? `VERIFIED BY SIWIT · ${BUSINESS_DATE.format(new Date(verifiedRecord.timestamp))}` : `APPLICATION ${currentOrg.verificationStatus.toUpperCase()}`}</span><button className="rd-primary" disabled={currentOrg.verificationStatus !== "verified"} onClick={() => setActiveTab("invite")}>Invite a supervisor</button></div>
+          {currentOrg.verificationStatus !== "verified" ? <section className="rd-lead"><span className="rd-eyebrow">SIWIT IS CHECKING</span><h2>Your business is being verified</h2><p>The placement desk checks your business, the named representative and each physical training site. You can invite supervisors once it is verified.</p></section>
+          : handoverLead ? <section className="rd-lead is-row"><div style={{ display: "flex", flexDirection: "column", gap: 8 }}><span className="rd-eyebrow">HANDOVER NEEDED</span><h2>{(orgMembers.find((m) => m.userEmail === handoverLead.previousSupervisorEmail)?.userName ?? handoverLead.previousSupervisorEmail)}'s students need a new supervisor</h2><p>{queues.pendingHandovers.length} {queues.pendingHandovers.length === 1 ? "student needs" : "students need"} a named replacement. Weeks already signed stay signed in the original supervisor's name.</p></div><button className="rd-primary" onClick={() => setActiveTab("handovers")}>Plan the handover</button></section>
+          : <section className="rd-lead is-row"><div style={{ display: "flex", flexDirection: "column", gap: 8 }}><span className="rd-eyebrow">{pendingSiteInvites.length ? "INVITATIONS OPEN" : "YOUR TRAINING WORKPLACE"}</span><h2>{pendingSiteInvites.length ? `${pendingSiteInvites.length} ${pendingSiteInvites.length === 1 ? "invitation is" : "invitations are"} waiting to be accepted` : supervisorsAt(trainingSites[0]?.id ?? "").length ? "Your supervisors are set up" : "Invite your first supervisor"}</h2><p>{pendingSiteInvites.length ? "Each invited supervisor signs in with the email you used. Resend or revoke from People." : "A named supervisor at a verified site accepts students with their code and signs their weeks."}</p></div>{(pendingSiteInvites.length > 0 || supervisorsAt(trainingSites[0]?.id ?? "").length > 0) && <button className="rd-primary" onClick={() => setActiveTab("staff")}>View people</button>}</section>}
+          <div className="rd-split"><h3 style={{ margin: 0 }}>Training sites</h3><button className="rd-link" onClick={() => setActiveTab("sites")}>All sites</button></div>
+          {siteCards}
+          {peopleTable}
+          <section className="rd-card"><h3>Recent activity</h3><ul className="rd-activity" style={{ marginTop: 10 }}>{recentActivity.map((log) => <li key={log.id}><time>{BUSINESS_DATE.format(new Date(log.timestamp))}</time>{orgMembers.find((m) => m.userEmail === log.actorEmail)?.userName ?? log.actorEmail} · {log.action.replaceAll("_", " ").toLowerCase()}</li>)}{!recentActivity.length && <li style={{ color: "var(--muted)" }}>No activity yet.</li>}</ul>{recentActivity.length > 0 && <button className="rd-link" style={{ marginTop: 8 }} onClick={() => setActiveTab("audit")}>Full activity</button>}</section>
+        </div>}
+        {activeTab === "sites" && <div className="rd-wide">
+          <p style={{ margin: 0, color: "var(--muted)", fontSize: 14 }}>Each site is a physical address where students train. SIWIT checks it before you can invite supervisors there. Listing a site doesn't confirm any school's course eligibility.</p>
+          {siteCards}
         </div>}
 
         {activeTab === "invite" && <section className="panel">
@@ -1233,6 +1258,7 @@ export default function BusinessDashboard() {
         )}
 
         {/* TAB 3: STAFF & SUPERVISORS */}
+        {activeTab === "staff" && <div style={{ marginBottom: 24 }}>{peopleTable}</div>}
         {activeTab === "staff" && (
           <div className="panel">
             <div className="panel-top">

@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import LogbookDocument from "../app/logbook-document";
@@ -39,6 +39,8 @@ import {
   denySelfReview,
   isPlatformAdmin,
 } from "./server";
+
+vi.mock("./database", () => ({ query: vi.fn() }));
 
 describe("SIWIT Acceptance Journeys 1-8: School, Student & Platform Admin", () => {
   let state: AccountContractState;
@@ -1890,16 +1892,16 @@ describe("SIWIT Acceptance Journeys 1-8: School, Student & Platform Admin", () =
       expect(signRes.state.signOffs.some((s) => s.studentEmail === "student@example.test")).toBe(true);
     });
 
-    it("verifies small-business named director supervision capability without duplicate account", () => {
+    it("verifies small-business site-scoped authority for the named supervisor account", () => {
       expect(
-        hasBusinessCapability(state, "coal-owner@example.test", "coal-city", "sign_logbook", "branch-enugu")
+        hasBusinessCapability(state, "enugu-sup@example.test", "coal-city", "sign_logbook", "branch-enugu")
       ).toBe(true);
       expect(
-        hasBusinessCapability(state, "coal-owner@example.test", "coal-city", "accept_and_supervise", "branch-enugu")
+        hasBusinessCapability(state, "enugu-sup@example.test", "coal-city", "accept_and_supervise", "branch-enugu")
       ).toBe(true);
       // Fails for unrelated branch
       expect(
-        hasBusinessCapability(state, "coal-owner@example.test", "coal-city", "accept_and_supervise", "branch-ikeja")
+        hasBusinessCapability(state, "enugu-sup@example.test", "coal-city", "accept_and_supervise", "branch-ikeja")
       ).toBe(false);
     });
 

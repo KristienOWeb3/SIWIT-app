@@ -1,4 +1,4 @@
-import { describe, expect, it, beforeEach } from "vitest";
+import { describe, expect, it, beforeEach, vi } from "vitest";
 import {
   DEMO_HELPER_USERS,
   STORAGE_KEY_SESSION,
@@ -17,6 +17,8 @@ import {
 } from "./demo-auth";
 import {
   initialAccountContractState,
+  loadContractState,
+  STORAGE_KEY_CONTRACT,
   signUpAccount as contractSignUpAccount,
   claimInvitation,
   claimRosterRecord,
@@ -119,18 +121,42 @@ describe("SIWIT Authentication, Membership & Session Contract", () => {
   // 3. Multi-Membership Resolution & Tenant Isolation
   // ========================================================================
   describe("Multi-Membership Resolution (getUserMemberships)", () => {
-    it("opens Add supervisee for a director who supervises through one named account", () => {
-      const memberships = getUserMemberships("coal-owner@example.test", state);
-      expect(memberships).toHaveLength(1);
-      expect(memberships[0]).toMatchObject({ role: "business_owner", roleLabel: "Director & Supervisor", access: "owner", isOwner: true, route: "/workplace?view=supervisor", scope: { businessId: "coal-city", branchId: "branch-enugu", unitId: "branch-enugu" } });
-      const session = createSessionFromMembership(memberships[0], "coal-owner@example.test");
-      expect(session.dashboardRole).toBe("supervisor");
-      expect(session.access).toBe("owner");
+    it("routes the business owner and named supervisor to their respective workspaces", () => {
+      expect(getUserMemberships("coal-owner@example.test", state)).toMatchObject([
+        { role: "business_owner", access: "owner", route: "/workplace?view=owner" },
+      ]);
+      expect(getUserMemberships("enugu-sup@example.test", state)).toMatchObject([
+        { role: "workplace_supervisor", access: "supervisor", route: "/workplace?view=supervisor" },
+      ]);
     });
 
     it("does not revive a revoked contract identity through the legacy helper directory", () => {
       const revoked = { ...state, memberships: state.memberships.map((member) => member.userEmail === "supervisor@example.test" ? { ...member, active: false } : member) };
       expect(getUserMemberships("supervisor@example.test", revoked)).toEqual([]);
+    });
+
+    it("migrates saved dual roles and invalidates a session for the dropped role", () => {
+      const owner = state.memberships.find((m) => m.userEmail === "coal-owner@example.test")!;
+      const supervisor = state.memberships.find((m) => m.userEmail === "enugu-sup@example.test")!;
+      const staleSession = createSessionFromMembership(getUserMemberships(supervisor.userEmail, state)[0], owner.userEmail);
+      const legacy: AccountContractState = {
+        ...state,
+        memberships: state.memberships.map((m) => m.id === owner.id ? {
+          ...m, roles: ["business_owner", "workplace_supervisor"], grants: [...m.grants, ...supervisor.grants],
+        } : m),
+      };
+      const data = new Map([[STORAGE_KEY_CONTRACT, JSON.stringify(legacy)], [STORAGE_KEY_SESSION, JSON.stringify(staleSession)]]);
+      vi.stubGlobal("window", {});
+      vi.stubGlobal("localStorage", { getItem: (key: string) => data.get(key) ?? null, setItem: (key: string, value: string) => data.set(key, value) });
+      try {
+        const migrated = loadContractState();
+        expect(migrated.memberships.find((m) => m.id === owner.id)).toMatchObject({ roles: ["business_owner"], grants: [] });
+        expect(migrated.signOffs).toEqual(legacy.signOffs);
+        expect(JSON.parse(data.get(STORAGE_KEY_CONTRACT)!)).toEqual(migrated);
+        expect(loadSession()).toBeNull();
+      } finally {
+        vi.unstubAllGlobals();
+      }
     });
     it("resolves single membership for students and owners", () => {
       const studentMems = getUserMemberships("amara@example.test", state);
@@ -146,23 +172,16 @@ describe("SIWIT Authentication, Membership & Session Contract", () => {
       expect(ownerMems[0].route).toBe("/institution?view=owner");
     });
 
-    it("resolves multi-membership user (kristien@example.test) into distinct independent choices", () => {
-      const kristienMems = getUserMemberships("kristien@example.test", state);
-      expect(kristienMems.length).toBe(2);
-
-      const caritasMem = kristienMems.find((m) => m.organizationId === "caritas-uni");
-      expect(caritasMem).toBeDefined();
-      expect(caritasMem?.role).toBe("reviewer");
-      expect(caritasMem?.organizationType).toBe("institution");
-      expect(caritasMem?.scopeSummary).toContain("Computer Engineering");
-      expect(caritasMem?.route).toBe("/institution?view=staff");
-
-      const lagoonMem = kristienMems.find((m) => m.organizationId === "lagoon-systems");
-      expect(lagoonMem).toBeDefined();
-      expect(lagoonMem?.role).toBe("workplace_supervisor");
-      expect(lagoonMem?.organizationType).toBe("business");
-      expect(lagoonMem?.scopeSummary).toContain("Ikeja Branch");
-      expect(lagoonMem?.route).toBe("/workplace?view=supervisor");
+    it("offers organization choices for the same role and denies unresolved conflicting account data", () => {
+      const reviewer = state.memberships.find((m) => m.userEmail === "kristien@example.test")!;
+      const sameRole = { ...reviewer, id: "reviewer-lasu", organizationId: "lasu-uni" };
+      const multiOrg = { ...state, memberships: [...state.memberships, sameRole] };
+      expect(getUserMemberships(reviewer.userEmail, multiOrg)).toMatchObject([
+        { organizationId: "caritas-uni", role: "reviewer" },
+        { organizationId: "lasu-uni", role: "reviewer" },
+      ]);
+      const incompatible = { ...sameRole, roles: ["roster_manager" as const] };
+      expect(getUserMemberships(reviewer.userEmail, { ...state, memberships: [...state.memberships, incompatible] })).toEqual([]);
     });
 
     it("resolves Platform Admin (admin@siwit.test)", () => {
@@ -185,11 +204,11 @@ describe("SIWIT Authentication, Membership & Session Contract", () => {
     it("stores and loads active session with all contract fields", () => {
       expect(STORAGE_KEY_SESSION).toBe("siwapp-demo-session-v1");
 
-      const kristienMems = getUserMemberships("kristien@example.test", state);
+      const kristienMems = getUserMemberships("kristien-supervisor@example.test", state);
       const chosenMem = kristienMems.find((m) => m.organizationId === "lagoon-systems")!;
-      const session = createSessionFromMembership(chosenMem, "kristien@example.test");
+      const session = createSessionFromMembership(chosenMem, "kristien-supervisor@example.test");
 
-      expect(session.email).toBe("kristien@example.test");
+      expect(session.email).toBe("kristien-supervisor@example.test");
       expect(session.orgId).toBe("lagoon-systems");
       expect(session.role).toBe("workplace_supervisor");
       expect(session.roleLabel).toBe("Workplace Supervisor");
@@ -199,7 +218,7 @@ describe("SIWIT Authentication, Membership & Session Contract", () => {
       saveSession(session);
       const loaded = loadSession();
       expect(loaded).toBeDefined();
-      expect(loaded?.email).toBe("kristien@example.test");
+      expect(loaded?.email).toBe("kristien-supervisor@example.test");
       expect(loaded?.orgId).toBe("lagoon-systems");
       expect(loaded?.role).toBe("workplace_supervisor");
 
@@ -213,8 +232,8 @@ describe("SIWIT Authentication, Membership & Session Contract", () => {
   // ========================================================================
   describe("Authority Demo Helpers List (DEMO_HELPER_USERS)", () => {
     it("contains the existing authority personas and a named small-business director", () => {
-      expect(DEMO_HELPER_USERS).toHaveLength(10);
-      expect(DEMO_HELPER_USERS.find((person) => person.email === "coal-owner@example.test")).toMatchObject({ name: "Chidinma Nwosu", role: "workplace_supervisor" });
+      expect(DEMO_HELPER_USERS).toHaveLength(11);
+      expect(DEMO_HELPER_USERS.find((person) => person.email === "coal-owner@example.test")).toMatchObject({ name: "Chidinma Nwosu", role: "business_owner" });
 
       const map = new Map(DEMO_HELPER_USERS.map((u) => [u.email, u]));
 

@@ -1,6 +1,7 @@
 -- Run once in a new Supabase project. Application tables are server-only.
 -- All privileged operations are checked in Next.js before using the server secret.
 create extension if not exists pgcrypto;
+create extension if not exists btree_gist with schema extensions;
 
 create table public.institutions (
   id uuid primary key default gen_random_uuid(),
@@ -34,7 +35,11 @@ create table public.memberships (
   invitation_status text not null default 'sent' check (invitation_status in ('not_sent','sent','delivered','failed','claimed','revoked')),
   active boolean not null default true,
   created_at timestamptz not null default now(),
-  unique (institution_id, email)
+  unique (institution_id, email),
+  constraint memberships_account_email_role exclude using gist
+    ((lower(btrim(email))) with =, role with <>) where (active),
+  constraint memberships_account_user_role exclude using gist
+    (user_id with =, role with <>) where (active and user_id is not null)
 );
 
 create table public.workplaces (

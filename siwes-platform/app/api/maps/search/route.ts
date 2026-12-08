@@ -1,13 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { caller, fail, paid } from "@/lib/server";
-import { adminClient } from "@/lib/supabase";
+import { maybeOne } from "@/lib/database";
 
 export async function GET(req: NextRequest) {
   const user = await caller(req);
   if (!user?.membership || user.membership.role !== "institution_admin") return fail("Institution access required.", 403);
-  const db = adminClient();
-  const { data: institution } = await db.from("institutions")
-    .select("status,access_expires_at").eq("id", user.membership.institution_id).single();
+  const institution = await maybeOne<{ status: string; access_expires_at: string | null }>(
+    "select status, access_expires_at::text from public.institutions where id = $1",
+    [user.membership.institution_id],
+  );
   if (!institution || !paid(institution)) return fail("An active institution payment is required.", 403);
   const query = req.nextUrl.searchParams.get("q")?.trim() ?? "";
   if (query.length < 3 || query.length > 120) return fail("Enter a workplace name or address.");

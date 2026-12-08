@@ -206,7 +206,6 @@ export interface EntityInspectionMetadata {
   organizationSize?: "Small" | "Medium" | "Large";
   trainingModel?: "internship" | "learning_centre" | "both";
   admissionsOpen?: boolean;
-  personalSupervisionRequested?: boolean;
   cacNumber?: string;
   website?: string;
   businessEmail?: string;
@@ -527,6 +526,20 @@ function normalizeEmail(email: string): string {
   return email.trim().toLowerCase();
 }
 
+export function roleAssignmentConflict(
+  state: AccountContractState,
+  email: string,
+  role: RolePreset,
+  replacingMembershipId?: string,
+): boolean {
+  const normalized = normalizeEmail(email);
+  if (normalized === "admin@siwit.test" && role !== "platform_admin") return true;
+  return state.memberships.some((member) => member.active && member.id !== replacingMembershipId &&
+    normalizeEmail(member.userEmail) === normalized && (member.roles.length !== 1 || member.roles[0] !== role));
+}
+
+export const ROLE_CONFLICT_MESSAGE = "Each account can have one role. Use an email that does not already have a different role.";
+
 /**
  * Traverses business unit hierarchy to return all descendant IDs (including unitId).
  * Guarded with a visited Set to safely prevent cycles.
@@ -575,7 +588,7 @@ export function checkPermission(
     const adminMem = state.memberships.find(
       (m) => normalizeEmail(m.userEmail) === normActor && m.roles.includes("platform_admin") && m.active
     );
-    if (adminMem) return { allowed: true };
+    if (adminMem && !roleAssignmentConflict(state, normActor, "platform_admin")) return { allowed: true };
     return { allowed: false, reason: "Requires platform admin credentials" };
   }
 
@@ -606,6 +619,13 @@ export function checkPermission(
   if (!membership) {
     return { allowed: false, reason: "Actor has no active membership in organization" };
   }
+  const role = membership.roles[0];
+  if (!role || roleAssignmentConflict(state, normActor, role)) {
+    return { allowed: false, reason: ROLE_CONFLICT_MESSAGE };
+  }
+  if ((capability === "sign_logbook" || capability === "accept_and_supervise") && role !== "workplace_supervisor") {
+    return { allowed: false, reason: "Requires a workplace supervisor account" };
+  }
 
   // Check institution entitlement lapse for academic actions
   if (org.type === "institution") {
@@ -626,7 +646,8 @@ export function checkPermission(
   }
 
   // Check Owner defaults
-  const isOwner = normalizeEmail(org.ownerEmail) === normActor;
+  const isOwner = normalizeEmail(org.ownerEmail) === normActor &&
+    role === (org.type === "business" ? "business_owner" : "institution_owner");
   if (isOwner) {
     if (org.type === "business") {
       // Business owner default capabilities
@@ -716,41 +737,6 @@ export function hasBusinessCapability(
   return checkPermission(actorEmail, businessId, capability, { unitId: siteId, branchId: siteId }, state).allowed;
 }
 
-/** Explicit one-account director route. Ownership alone never supplies signing or admission rights. */
-export function enablePersonalSupervision(
-  actorEmail: string,
-  businessId: string,
-  siteId: string,
-  state: AccountContractState
-): ContractResult {
-  const org = state.organizations.find((item) => item.id === businessId && item.type === "business");
-  if (!org || normalizeEmail(org.ownerEmail) !== normalizeEmail(actorEmail)) {
-    return { ok: false, error: "Only the named business owner can enable their own supervision.", state };
-  }
-  const permission = checkPermission(actorEmail, businessId, "grant_supervisor", { unitId: siteId }, state);
-  if (!permission.allowed) return { ok: false, error: permission.reason, state };
-  const site = org.units.find((unit) => unit.id === siteId && unit.isTrainingSite && unit.address?.trim());
-  const member = state.memberships.find((item) => item.organizationId === businessId && item.active && normalizeEmail(item.userEmail) === normalizeEmail(actorEmail));
-  if (!site || !member?.userName?.trim()) return { ok: false, error: "A named representative and an approved physical training site are required.", state };
-  const grantedAt = nowIso();
-  const capabilities: BusinessCapability[] = ["sign_logbook", "accept_and_supervise"];
-  const grants: Grant[] = capabilities.filter((capability) => !hasBusinessCapability(state, actorEmail, businessId, capability, siteId)).map((capability) => ({
-    id: `grant-personal-${crypto.randomUUID()}`,
-    capability,
-    scope: { businessId, unitId: siteId, branchId: siteId },
-    grantedBy: actorEmail,
-    grantedAt,
-  }));
-  return {
-    ok: true,
-    state: {
-      ...state,
-      memberships: state.memberships.map((item) => item.id === member.id ? { ...item, roles: Array.from(new Set([...item.roles, "workplace_supervisor" as const])), grants: [...item.grants, ...grants] } : item),
-      auditLogs: [{ id: `audit-${crypto.randomUUID()}`, actorEmail, action: "ENABLE_PERSONAL_SUPERVISION", details: { businessId, siteId }, timestamp: grantedAt }, ...state.auditLogs],
-    },
-  };
-}
-
 /** Email-bound employer authorisation; the recipient still authenticates and accepts it. */
 export function invitePilotSupervisor(
   actorEmail: string,
@@ -761,7 +747,7 @@ export function invitePilotSupervisor(
   const name = input.name.trim();
   const email = normalizeEmail(input.email);
   if (!name || !/^\S+@\S+\.\S+$/.test(email)) return { ok: false, error: "Enter the supervisor's name and personal sign-in email.", state };
-  if (email === normalizeEmail(actorEmail)) return { ok: false, error: "Use I personally supervise students for your own account.", state };
+  if (roleAssignmentConflict(state, email, "workplace_supervisor")) return { ok: false, error: ROLE_CONFLICT_MESSAGE, state };
   const org = state.organizations.find((item) => item.id === businessId && item.type === "business");
   const permission = checkPermission(actorEmail, businessId, "grant_supervisor", { unitId: input.siteId, branchId: input.siteId }, state);
   if (!permission.allowed) return { ok: false, error: permission.reason, state };
@@ -830,13 +816,14 @@ export function canManageRole(
     (m) => normalizeEmail(m.userEmail) === normActor && m.organizationId === orgId && m.active
   );
   if (!actorMem) return { allowed: false, reason: "Actor is not an active member" };
+  if (!actorMem.roles[0] || roleAssignmentConflict(state, normActor, actorMem.roles[0])) {
+    return { allowed: false, reason: ROLE_CONFLICT_MESSAGE };
+  }
 
   const isActorOwner = normalizeEmail(org.ownerEmail) === normActor;
 
   // Find actor's best tier (lowest number)
-  const actorTier = isActorOwner
-    ? 1
-    : Math.min(...actorMem.roles.map((r) => ROLE_TIERS[r] ?? 99));
+  const actorTier = ROLE_TIERS[actorMem.roles[0]];
 
   // Check target's existing membership if already member
   const targetMem = state.memberships.find(
@@ -995,6 +982,7 @@ export function delegateSubordinateManager(
   if (!canManage.allowed) {
     return { ok: false, error: canManage.reason ?? "Permission denied", state };
   }
+  if (roleAssignmentConflict(state, normTarget, targetRole)) return { ok: false, error: ROLE_CONFLICT_MESSAGE, state };
 
   const org = state.organizations.find((o) => o.id === orgId)!;
   let targetMem = state.memberships.find(
@@ -1027,11 +1015,10 @@ export function delegateSubordinateManager(
 
   let updatedMemberships: Membership[];
   if (targetMem) {
-    const updatedRoles = Array.from(new Set([...targetMem.roles, targetRole]));
-    const updatedGrants = [...targetMem.grants, ...grantsToAdd];
+    const updatedGrants = [...(targetMem.active ? targetMem.grants : []), ...grantsToAdd];
     updatedMemberships = state.memberships.map((m) =>
       m.id === targetMem!.id
-        ? { ...m, roles: updatedRoles, grants: updatedGrants, active: true, unitId: scope.unitId ?? m.unitId }
+        ? { ...m, roles: [targetRole], grants: updatedGrants, active: true, unitId: scope.unitId ?? m.unitId }
         : m
     );
   } else {
@@ -1079,6 +1066,7 @@ export function grantSupervisorRole(
   if (!permCheck.allowed) {
     return { ok: false, error: permCheck.reason ?? "Permission denied", state };
   }
+  if (roleAssignmentConflict(state, normTarget, "workplace_supervisor")) return { ok: false, error: ROLE_CONFLICT_MESSAGE, state };
 
   const org = state.organizations.find((o) => o.id === orgId)!;
   const branchUnit = org.units.find((u) => u.id === branchId);
@@ -1100,9 +1088,8 @@ export function grantSupervisorRole(
 
   let updatedMemberships: Membership[];
   if (targetMem) {
-    const roles = Array.from(new Set([...targetMem.roles, "workplace_supervisor" as RolePreset]));
     updatedMemberships = state.memberships.map((m) =>
-      m.id === targetMem!.id ? { ...m, roles, grants: [...m.grants, newGrant], active: true } : m
+      m.id === targetMem!.id ? { ...m, roles: ["workplace_supervisor"], grants: [...(m.active ? m.grants : []), newGrant], active: true } : m
     );
   } else {
     const newMem: Membership = {
@@ -1153,7 +1140,7 @@ export function removeSupervisorRole(
   }
 
   const targetMem = state.memberships.find(
-    (m) => normalizeEmail(m.userEmail) === normTarget && m.organizationId === orgId && m.active
+    (m) => normalizeEmail(m.userEmail) === normTarget && m.organizationId === orgId && m.active && m.roles[0] === "workplace_supervisor"
   );
   if (!targetMem) {
     return { ok: false, error: "Target is not an active member of organization", state };
@@ -1165,12 +1152,8 @@ export function removeSupervisorRole(
   );
 
   const stillHasSupervisorGrants = remainingGrants.some((g) => g.capability === "sign_logbook");
-  const remainingRoles = stillHasSupervisorGrants
-    ? targetMem.roles
-    : targetMem.roles.filter((r) => r !== "workplace_supervisor");
-
   const updatedMemberships = state.memberships.map((m) =>
-    m.id === targetMem.id ? { ...m, roles: remainingRoles, grants: remainingGrants } : m
+    m.id === targetMem.id ? { ...m, active: stillHasSupervisorGrants, grants: remainingGrants } : m
   );
 
   // Close active supervisor assignments for this supervisor in this branch
@@ -1371,6 +1354,20 @@ export function transferOwnership(
   }
 
   const ownerRole: RolePreset = org.type === "business" ? "business_owner" : "institution_owner";
+  const newOwnerMem = state.memberships.find(
+    (m) => normalizeEmail(m.userEmail) === normNewOwner && m.organizationId === orgId
+  );
+  const previousOwnerMem = state.memberships.find(
+    (m) => normalizeEmail(m.userEmail) === normActor && m.organizationId === orgId && m.active
+  );
+  if (!previousOwnerMem || roleAssignmentConflict(state, normActor, ownerRole)) {
+    return { ok: false, error: "Requires an active organization owner account.", state };
+  }
+  const staffRole: RolePreset = org.type === "business" ? "operations_staff" : "reviewer";
+  if (roleAssignmentConflict(state, normNewOwner, ownerRole) ||
+      (retainPreviousAsStaff && roleAssignmentConflict(state, normActor, staffRole, previousOwnerMem.id))) {
+    return { ok: false, error: ROLE_CONFLICT_MESSAGE, state };
+  }
 
   // Atomically update org owner
   const updatedOrgs = state.organizations.map((o) =>
@@ -1378,15 +1375,11 @@ export function transferOwnership(
   );
 
   // Ensure new owner has membership
-  let newOwnerMem = state.memberships.find(
-    (m) => normalizeEmail(m.userEmail) === normNewOwner && m.organizationId === orgId
-  );
-
   let updatedMemberships: Membership[];
   if (newOwnerMem) {
     updatedMemberships = state.memberships.map((m) =>
       m.id === newOwnerMem!.id
-        ? { ...m, roles: Array.from(new Set([...m.roles, ownerRole])), active: true }
+        ? { ...m, roles: [ownerRole], grants: [], active: true }
         : m
     );
   } else {
@@ -1407,10 +1400,10 @@ export function transferOwnership(
   updatedMemberships = updatedMemberships.map((m) => {
     if (normalizeEmail(m.userEmail) === normActor && m.organizationId === orgId) {
       if (retainPreviousAsStaff) {
-        const staffRoles = m.roles.filter((r) => r !== ownerRole);
         return {
           ...m,
-          roles: staffRoles.length > 0 ? staffRoles : [org.type === "business" ? "operations_staff" : "reviewer"],
+          roles: [staffRole],
+          grants: [],
           active: true,
         };
       }
@@ -1559,13 +1552,6 @@ export function verifyOrganization(
       ...state.auditLogs,
     ],
   };
-  if (decision === "verified" && org.type === "business" && org.metadata?.personalSupervisionRequested && ["pending", "returned"].includes(org.verificationStatus)) {
-    const site = org.units.find((unit) => unit.isTrainingSite && unit.address?.trim());
-    if (!site) return { ok: false, error: "Personal supervision requires an approved physical training site.", state };
-    const activated = enablePersonalSupervision(org.ownerEmail, orgId, site.id, updatedState);
-    if (!activated.ok) return { ok: false, error: activated.error, state };
-    return { ...activated, state: { ...activated.state, organizations: activated.state.organizations.map((item) => item.id === orgId ? { ...item, metadata: { ...item.metadata, personalSupervisionRequested: false } } : item) } };
-  }
   return {
     ok: true,
     state: updatedState,
@@ -2430,7 +2416,6 @@ export interface SignUpDetails {
   applicantName?: string;
   organizationSize?: "Small" | "Medium" | "Large";
   trainingModel?: "internship" | "learning_centre" | "both";
-  personallySupervises?: boolean;
 }
 
 export function adminAddInstitution(
@@ -2469,6 +2454,7 @@ export function adminAddInstitution(
   if (!normIntendedOwner || !normIntendedOwner.includes("@")) {
     return { ok: false, error: "A valid intended school administrator email is required", state };
   }
+  if (roleAssignmentConflict(state, normIntendedOwner, "institution_owner")) return { ok: false, error: ROLE_CONFLICT_MESSAGE, state };
 
   const intendedName = input.intendedOwnerName?.trim();
   if (!intendedName || intendedName.length < 2) {
@@ -2609,6 +2595,7 @@ export function claimInstitutionOwner(
   if (org.ownerClaimed) {
     return { ok: false, error: "Institution ownership has already been claimed", state };
   }
+  if (roleAssignmentConflict(state, normOwner, "institution_owner")) return { ok: false, error: ROLE_CONFLICT_MESSAGE, state };
 
   const updatedOrgs = state.organizations.map((o) =>
     o.id === orgId
@@ -2656,8 +2643,8 @@ export function claimInstitutionOwner(
       m.id === existingMem.id
         ? {
             ...m,
-            roles: Array.from(new Set([...m.roles, "institution_owner" as RolePreset])),
-            grants: [...m.grants, ...ownerGrants],
+            roles: ["institution_owner"],
+            grants: [...(m.active ? m.grants : []), ...ownerGrants],
             active: true,
             userName: org.intendedOwnerName || m.userName,
           }
@@ -2716,6 +2703,8 @@ export function signUpAccount(
   if (state.organizations.some((o) => normalizeEmail(o.ownerEmail) === normEmail)) {
     return { ok: false, error: "An organization already exists for this owner email", state };
   }
+  const ownerRole: RolePreset = entityType === "business" ? "business_owner" : "institution_owner";
+  if (roleAssignmentConflict(state, normEmail, ownerRole)) return { ok: false, error: ROLE_CONFLICT_MESSAGE, state };
 
   const orgId = `${entityType}-${Date.now()}`;
   const initialUnits: BusinessUnit[] =
@@ -2750,12 +2739,10 @@ export function signUpAccount(
           applicantAuthority: details.applicantName,
           organizationSize: details.organizationSize,
           trainingModel: details.trainingModel,
-          personalSupervisionRequested: details.personallySupervises === true,
         }
       : undefined,
   };
 
-  const ownerRole: RolePreset = entityType === "business" ? "business_owner" : "institution_owner";
   const newMem: Membership = {
     id: `mem-${Date.now()}-${normEmail}`,
     userEmail: normEmail,
@@ -2808,6 +2795,7 @@ export function claimInvitation(
   if (normalizeEmail(invitation.recipientEmail) !== normEmail) {
     return { ok: false, error: "Invitation recipient email does not match authenticated user", state };
   }
+  if (roleAssignmentConflict(state, normEmail, invitation.role)) return { ok: false, error: ROLE_CONFLICT_MESSAGE, state };
 
   const org = state.organizations.find((o) => o.id === invitation.organizationId);
   if (!org || org.verificationStatus !== "verified") {
@@ -2839,7 +2827,7 @@ export function claimInvitation(
     userName: invitation.recipientName ?? existingMember?.userName,
     organizationId: invitation.organizationId,
     organizationType: org.type,
-    roles: Array.from(new Set([...(existingMember?.active ? existingMember.roles : []), invitation.role])),
+    roles: [invitation.role],
     grants: [...(existingMember?.active ? existingMember.grants : []), ...grants],
     active: true,
     joinedAt: nowIso(),
@@ -2920,6 +2908,7 @@ export function claimRosterRecord(
   if (!record) {
     return { ok: false, error: "No matching student roster record found", state };
   }
+  if (roleAssignmentConflict(state, normEmail, "student")) return { ok: false, error: ROLE_CONFLICT_MESSAGE, state };
 
   if (record.status === "deactivated") {
     return { ok: false, error: "Student roster record has been deactivated by institution", state };
@@ -2953,7 +2942,8 @@ export function claimRosterRecord(
         ? {
             ...m,
             userName: studentFullName,
-            roles: Array.from(new Set([...m.roles, "student" as RolePreset])),
+            roles: ["student"],
+            grants: m.active ? m.grants : [],
             active: true,
             department: record!.department,
           }
@@ -3136,6 +3126,7 @@ export function addRosterStudent(
   if (!permCheck.allowed) {
     return { ok: false, error: permCheck.reason ?? "Actor lacks roster_management capability in scope", state };
   }
+  if (roleAssignmentConflict(state, normEmail, "student")) return { ok: false, error: ROLE_CONFLICT_MESSAGE, state };
 
   // Duplicate email check within same institution
   if (state.rosterRecords.some((r) => normalizeEmail(r.email) === normEmail && r.institutionId === orgId)) {
@@ -3343,6 +3334,7 @@ export function correctRosterStudentIdentity(
   };
 
   if (newValues.email !== record.email) {
+    if (roleAssignmentConflict(state, newValues.email, "student")) return { ok: false, error: ROLE_CONFLICT_MESSAGE, state };
     const emailConflict = state.rosterRecords.some(
       (r) => r.id !== record.id && r.institutionId === orgId && normalizeEmail(r.email) === newValues.email
     );
@@ -3384,7 +3376,7 @@ export function correctRosterStudentIdentity(
   let updatedMemberships = state.memberships;
   if (record.status === "claimed") {
     updatedMemberships = state.memberships.map((m) =>
-      m.organizationId === orgId && normalizeEmail(m.userEmail) === normalizeEmail(record.email)
+      m.organizationId === orgId && m.roles[0] === "student" && normalizeEmail(m.userEmail) === normalizeEmail(record.email)
         ? {
             ...m,
             userName: newValues.fullName,
@@ -3497,6 +3489,7 @@ export function inviteInstitutionStaff(
   if (!canManage.allowed) {
     return { ok: false, error: canManage.reason ?? "Permission denied to assign this role", state };
   }
+  if (roleAssignmentConflict(state, normTarget, role)) return { ok: false, error: ROLE_CONFLICT_MESSAGE, state };
 
   const entCheck = checkInstitutionEntitlementAccess(actorEmail, orgId, "academic_read", state);
   if (!entCheck.allowed) {
@@ -3573,6 +3566,7 @@ export function claimInstitutionStaffInvitation(
   if (normalizeEmail(invitation.recipientEmail) !== normEmail) {
     return { ok: false, error: "Invitation recipient email does not match authenticated user", state };
   }
+  if (roleAssignmentConflict(state, normEmail, invitation.role)) return { ok: false, error: ROLE_CONFLICT_MESSAGE, state };
 
   const org = state.organizations.find((o) => o.id === invitation.organizationId);
   if (!org || org.verificationStatus !== "verified") {
@@ -3610,8 +3604,8 @@ export function claimInstitutionStaffInvitation(
         m.id === existingMember.id
           ? {
               ...m,
-              roles: Array.from(new Set([...m.roles, invitation.role])),
-              grants: [...m.grants, ...grants],
+              roles: [invitation.role],
+              grants: [...(m.active ? m.grants : []), ...grants],
               active: true,
               userName: invitation.recipientName ?? m.userName,
               department: invitation.scope.department ?? m.department,
@@ -5409,7 +5403,7 @@ export function initialAccountContractState(): AccountContractState {
       userName: "Chidinma Nwosu",
       organizationId: "coal-city",
       organizationType: "business",
-      roles: ["business_owner", "workplace_supervisor"],
+      roles: ["business_owner"],
       grants: [
         { id: "g-cbo-1", capability: "manage_units", scope: {}, grantedBy: "system", grantedAt: "2026-09-04T12:00:00Z" },
         { id: "g-cbo-2", capability: "manage_staff", scope: {}, grantedBy: "system", grantedAt: "2026-09-04T12:00:00Z" },
@@ -5418,8 +5412,6 @@ export function initialAccountContractState(): AccountContractState {
         { id: "g-cbo-5", capability: "intake", scope: {}, grantedBy: "system", grantedAt: "2026-09-04T12:00:00Z" },
         { id: "g-cbo-6", capability: "assignment", scope: {}, grantedBy: "system", grantedAt: "2026-09-04T12:00:00Z" },
         { id: "g-cbo-7", capability: "transfer_ownership", scope: {}, grantedBy: "system", grantedAt: "2026-09-04T12:00:00Z" },
-        { id: "g-cbo-supervise", capability: "sign_logbook", scope: { businessId: "coal-city", branchId: "branch-enugu", unitId: "branch-enugu" }, grantedBy: "admin@siwit.test", grantedAt: "2026-09-04T12:00:00Z" },
-        { id: "g-cbo-admission", capability: "accept_and_supervise", scope: { businessId: "coal-city", branchId: "branch-enugu", unitId: "branch-enugu" }, grantedBy: "admin@siwit.test", grantedAt: "2026-09-04T12:00:00Z" },
       ],
       active: true,
       joinedAt: "2026-09-04T12:00:00Z",
@@ -5439,6 +5431,7 @@ export function initialAccountContractState(): AccountContractState {
           grantedBy: "coal-owner@example.test",
           grantedAt: "2026-09-04T12:30:00Z",
         },
+        { id: "g-csup-admission", capability: "accept_and_supervise", scope: { businessId: "coal-city", branchId: "branch-enugu", unitId: "branch-enugu" }, grantedBy: "coal-owner@example.test", grantedAt: "2026-09-04T12:30:00Z" },
       ],
       active: true,
       joinedAt: "2026-09-04T12:30:00Z",
@@ -5469,7 +5462,7 @@ export function initialAccountContractState(): AccountContractState {
     },
     {
       id: "mem-kristien-lagoon",
-      userEmail: "kristien@example.test",
+      userEmail: "kristien-supervisor@example.test",
       userName: "Kristien Supervisor",
       organizationId: "lagoon-systems",
       organizationType: "business",
@@ -5912,6 +5905,30 @@ export function initialAccountContractState(): AccountContractState {
 
 let inMemoryState: AccountContractState | null = null;
 
+function migrateAccountRoles(state: AccountContractState): AccountContractState {
+  const roles = new Map<string, RolePreset>([["admin@siwit.test", "platform_admin"]]);
+  for (const member of [...state.memberships].sort((a, b) => a.joinedAt.localeCompare(b.joinedAt))) {
+    const email = normalizeEmail(member.userEmail);
+    if (member.active && member.roles[0] && !roles.has(email)) roles.set(email, member.roles[0]);
+  }
+
+  let changed = false;
+  const memberships = state.memberships.map((member) => {
+    const role = member.roles[0];
+    const active = member.active && !!role && roles.get(normalizeEmail(member.userEmail)) === role;
+    if (active === member.active && member.roles.length <= 1) return member;
+    changed = true;
+    return {
+      ...member,
+      roles: member.roles.slice(0, 1),
+      active,
+      // Legacy grants were stored together without identifying their originating role.
+      grants: member.roles.length > 1 ? [] : member.grants,
+    };
+  });
+  return changed ? { ...state, memberships } : state;
+}
+
 export function loadContractState(): AccountContractState {
   if (typeof window === "undefined") {
     if (!inMemoryState) {
@@ -5924,10 +5941,12 @@ export function loadContractState(): AccountContractState {
     const raw = localStorage.getItem(STORAGE_KEY_CONTRACT);
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (parsed && Array.isArray(parsed.organizations)) {
+      if (parsed && Array.isArray(parsed.organizations) && Array.isArray(parsed.memberships)) {
         parsed.teamPayments = parsed.teamPayments ?? [];
         parsed.institutionalReviews = parsed.institutionalReviews ?? [];
-        return parsed as AccountContractState;
+        const migrated = migrateAccountRoles(parsed);
+        if (migrated !== parsed) saveContractState(migrated);
+        return migrated;
       }
     }
   } catch {
@@ -5940,10 +5959,10 @@ export function loadContractState(): AccountContractState {
 }
 
 export function saveContractState(state: AccountContractState): void {
-  inMemoryState = state;
+  inMemoryState = migrateAccountRoles(state);
   if (typeof window !== "undefined") {
     try {
-      localStorage.setItem(STORAGE_KEY_CONTRACT, JSON.stringify(state));
+      localStorage.setItem(STORAGE_KEY_CONTRACT, JSON.stringify(inMemoryState));
     } catch {
       // Storage failed or quota exceeded
     }

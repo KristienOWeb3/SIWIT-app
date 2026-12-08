@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
-import { adminClient } from "../../../../lib/supabase";
+import { maybeOne, query } from "../../../../lib/database";
 import { caller, fail } from "../../../../lib/server";
 import { annualAmountKobo, createBankTransfer } from "../../../../lib/opay";
 
@@ -13,17 +13,17 @@ export async function POST(req: NextRequest) {
     const appUrl = process.env.NEXT_PUBLIC_APP_URL;
     const amount = annualAmountKobo();
     if (!appUrl || !/^https?:\/\//.test(appUrl)) return fail("Billing callback is not configured.", 503);
-    const db = adminClient();
     const institutionId = user.membership.institution_id;
-    const { data: institution } = await db.from("institutions")
-      .select("id,status").eq("id", institutionId).single();
+    const institution = await maybeOne<{ status: string }>(
+      "select status from public.institutions where id = $1", [institutionId],
+    );
     if (!institution || institution.status !== "approved") return fail("Institution approval is pending.", 403);
 
     const reference = randomUUID();
-    const { error: insertError } = await db.from("payment_attempts").insert({
-      institution_id: institutionId, reference, amount_kobo: amount, currency: "NGN",
-    });
-    if (insertError) throw insertError;
+    await query(`
+      insert into public.payment_attempts (institution_id, reference, amount_kobo, currency)
+      values ($1, $2, $3, 'NGN')
+    `, [institutionId, reference, amount]);
     const callbackUrl = `${appUrl.replace(/\/$/, "")}/api/billing/webhook`;
     const payment = await createBankTransfer(reference, user.email, institutionId, callbackUrl, amount);
     const action = payment.nextAction;
@@ -38,13 +38,11 @@ export async function POST(req: NextRequest) {
     if (Number.isNaN(expiresAt.getTime()) || expiresAt.getTime() <= Date.now()) {
       throw new Error("OPay returned an invalid transfer expiry");
     }
-    const { error: updateError } = await db.from("payment_attempts").update({
-      opay_order_no: payment.orderNo,
-      transfer_bank_name: action.transferBankName,
-      transfer_account_number: action.transferAccountNumber,
-      transfer_expires_at: expiresAt.toISOString(),
-    }).eq("reference", reference).eq("status", "pending");
-    if (updateError) throw updateError;
+    await query(`
+      update public.payment_attempts
+      set opay_order_no = $1, transfer_bank_name = $2, transfer_account_number = $3, transfer_expires_at = $4
+      where reference = $5 and status = 'pending'
+    `, [payment.orderNo, action.transferBankName, action.transferAccountNumber, expiresAt, reference]);
     return NextResponse.json({
       reference, status: "pending", amountKobo: amount, currency: "NGN",
       bankName: action.transferBankName, accountNumber: action.transferAccountNumber,

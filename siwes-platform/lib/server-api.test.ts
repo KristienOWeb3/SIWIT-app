@@ -11,138 +11,76 @@ import {
 import { recordServerTeamPayment } from "./billing";
 import { NextRequest } from "next/server";
 
-// Mock supabase adminClient
-vi.mock("./supabase", () => {
-  return {
-    adminClient: vi.fn(),
-    publicClient: vi.fn(),
-  };
-});
+vi.mock("./supabase", () => ({ adminClient: vi.fn() }));
+vi.mock("./database", () => ({ query: vi.fn(), maybeOne: vi.fn() }));
 
 import { adminClient } from "./supabase";
-import { POST as institutionsPost, GET as institutionsGet } from "../app/api/institutions/route";
+import { maybeOne, query } from "./database";
+import { POST as institutionsPost } from "../app/api/institutions/route";
 import { POST as dataPost, GET as dataGet } from "../app/api/data/route";
 import { GET as sessionGet } from "../app/api/session/route";
 
-function createMockDb(handlers: {
+type Row = Record<string, unknown>;
+
+function mockDatabase(fixtures: {
   callerUser?: { id: string; email: string };
-  callerMemberships?: any[];
-  institution?: any;
-  duplicateInstitution?: any;
-  duplicateCheck?: any;
-  studentTarget?: any;
-  insertResult?: any;
-  updateResult?: any;
-  unclaimedRoster?: any;
+  callerMemberships?: Row[];
+  emailMemberships?: { email: string; role: string }[];
+  institution?: Row;
+  duplicateInstitution?: Row | null;
+  duplicateCheck?: Row | null;
+  studentTarget?: Row;
+  insertResult?: Row;
+  updateResult?: Row;
+  unclaimedRoster?: Row;
 }) {
-  const authGetUser = vi.fn().mockResolvedValue({
-    data: { user: handlers.callerUser ?? { id: "test-user-id", email: "user@test.edu.ng" } },
-    error: null,
-  });
+  const user = fixtures.callerUser ?? { id: "test-user-id", email: "user@test.edu.ng" };
+  vi.mocked(adminClient).mockReturnValue({
+    auth: { getUser: vi.fn().mockResolvedValue({ data: { user }, error: null }) },
+  } as unknown as ReturnType<typeof adminClient>);
 
-  const fromMock = vi.fn((table: string) => {
-    if (table === "institutions") {
-      const instData = handlers.institution !== undefined ? handlers.institution : {
-        id: "inst-1",
-        name: "Caritas University",
-        status: "approved",
-        access_expires_at: new Date(Date.now() + 86400000 * 30).toISOString(),
-      };
-      let isInsert = false;
-      const chain: any = {
-        select: vi.fn().mockImplementation(() => chain),
-        insert: vi.fn().mockImplementation(() => {
-          isInsert = true;
-          return chain;
-        }),
-        update: vi.fn().mockImplementation(() => chain),
-        delete: vi.fn().mockImplementation(() => chain),
-        eq: vi.fn().mockImplementation(() => chain),
-        ilike: vi.fn().mockImplementation(() => chain),
-        order: vi.fn().mockImplementation(() => chain),
-        single: vi.fn().mockImplementation(() => Promise.resolve({ data: instData, error: null })),
-        maybeSingle: vi.fn().mockImplementation(() => {
-          if (isInsert) return Promise.resolve({ data: instData, error: null });
-          return Promise.resolve({ data: handlers.duplicateInstitution ?? null, error: null });
-        }),
-        then: (resolve: any) => Promise.resolve({ data: instData ? [instData] : [], error: null }).then(resolve),
-      };
-      return chain;
-    }
-
-    if (table === "memberships") {
-      let isCallerCheck = false;
-      let isUpdate = false;
-      let isRosterLookup = false;
-      const chain: any = {
-        select: vi.fn().mockImplementation((cols: string) => {
-          if (cols && cols.includes("role") && cols.includes("department")) {
-            isCallerCheck = true;
-          }
-          return chain;
-        }),
-        eq: vi.fn().mockImplementation((col: string) => {
-          if (col === "user_id") {
-            isCallerCheck = true;
-          }
-          return chain;
-        }),
-        neq: vi.fn().mockImplementation(() => chain),
-        ilike: vi.fn().mockImplementation(() => chain),
-        is: vi.fn().mockImplementation((col: string) => {
-          if (col === "user_id") {
-            isRosterLookup = true;
-          }
-          return chain;
-        }),
-        order: vi.fn().mockImplementation(() => chain),
-        limit: vi.fn().mockImplementation(() => chain),
-        insert: vi.fn().mockImplementation(() => chain),
-        update: vi.fn().mockImplementation(() => {
-          isUpdate = true;
-          return chain;
-        }),
-        single: vi.fn().mockImplementation(() => {
-          if (handlers.insertResult) return Promise.resolve({ data: handlers.insertResult, error: null });
-          if (handlers.studentTarget) return Promise.resolve({ data: handlers.studentTarget, error: null });
-          return Promise.resolve({ data: null, error: null });
-        }),
-        maybeSingle: vi.fn().mockImplementation(() => {
-          if (isUpdate && handlers.updateResult !== undefined) {
-            return Promise.resolve({ data: handlers.updateResult, error: null });
-          }
-          if (isRosterLookup && handlers.unclaimedRoster !== undefined) {
-            return Promise.resolve({ data: handlers.unclaimedRoster, error: null });
-          }
-          if (handlers.duplicateCheck !== undefined) {
-            return Promise.resolve({ data: handlers.duplicateCheck, error: null });
-          }
-          return Promise.resolve({ data: null, error: null });
-        }),
-        then: (resolve: any) => {
-          return Promise.resolve({ data: handlers.callerMemberships ?? [], error: null }).then(resolve);
-        },
-      };
-      return chain;
-    }
-
-    const fallback: any = {
-      select: vi.fn().mockImplementation(() => fallback),
-      insert: vi.fn().mockResolvedValue({ error: null }),
-      update: vi.fn().mockResolvedValue({ error: null }),
-      delete: vi.fn().mockResolvedValue({ error: null }),
-      eq: vi.fn().mockImplementation(() => fallback),
-      order: vi.fn().mockImplementation(() => fallback),
-      then: (resolve: any) => Promise.resolve({ data: [], error: null }).then(resolve),
-    };
-    return fallback;
-  });
-
-  return {
-    auth: { getUser: authGetUser },
-    from: fromMock,
-    rpc: vi.fn().mockResolvedValue({ data: null, error: new Error("RPC not found") }),
+  const institution = fixtures.institution ?? {
+    id: "inst-1",
+    name: "Caritas University",
+    status: "approved",
+    access_expires_at: new Date(Date.now() + 86400000 * 30).toISOString(),
   };
+  const emailMemberships = [
+    ...(fixtures.emailMemberships ?? []),
+    ...(fixtures.unclaimedRoster ? [{ role: fixtures.unclaimedRoster.role, email: user.email }] : []),
+  ];
+
+  vi.mocked(query).mockImplementation(async (sql, values = []) => {
+    if (sql.includes("where user_id = $1 and active")) {
+      return values[0] === user.id ? fixtures.callerMemberships ?? [] : [];
+    }
+    if (sql.includes("from public.memberships where active and email ~* $1")) {
+      const pattern = new RegExp(String(values[0]), "i");
+      return emailMemberships
+        .filter((row) => pattern.test(row.email) && (!sql.includes("role <> $2") || row.role !== values[1]))
+        .map(({ role }) => ({ role }));
+    }
+    throw new Error(`Unexpected query in test: ${sql}`);
+  });
+
+  vi.mocked(maybeOne).mockImplementation(async (sql) => {
+    const statement = sql.trim();
+    if (statement.includes("insert into public.institutions")) return institution;
+    if (statement.startsWith("insert into public.memberships")) return fixtures.insertResult ?? null;
+    if (statement.startsWith("update public.memberships")) return fixtures.updateResult ?? null;
+    if (statement.includes("from public.institutions where id = $1")) return institution;
+    if (/from public\.institutions where (?:name|domain) ilike/i.test(statement)) {
+      return fixtures.duplicateInstitution ?? null;
+    }
+    if (statement.includes("where email ~* $1 and role = $2 and active and user_id is null")) {
+      return fixtures.unclaimedRoster ?? null;
+    }
+    if (statement.includes("from public.memberships")) {
+      if (statement.includes(" ilike ")) return fixtures.duplicateCheck ?? null;
+      if (statement.includes("where id = $1 and institution_id = $2")) return fixtures.studentTarget ?? null;
+    }
+    throw new Error(`Unexpected single-row query in test: ${sql}`);
+  });
 }
 
 describe("Server guards and helpers", () => {
@@ -258,69 +196,12 @@ describe("Server guards and helpers", () => {
 });
 
 describe("recordServerTeamPayment billing helper", () => {
-  afterEach(() => {
-    vi.clearAllMocks();
+  beforeEach(() => {
+    vi.resetAllMocks();
   });
 
-  it("calculates early renewal preserving remaining time on active entitlement", async () => {
-    const futureExpiry = new Date(Date.now() + 100 * 24 * 60 * 60 * 1000).toISOString();
-    const insertMock = vi.fn().mockReturnValue({
-      select: vi.fn().mockReturnValue({
-        single: vi.fn().mockResolvedValue({
-          data: { id: "pay-123" },
-          error: null,
-        }),
-      }),
-    });
-    const updateInstMock = vi.fn().mockReturnValue({
-      eq: vi.fn().mockResolvedValue({ error: null }),
-    });
-    const upsertEntMock = vi.fn().mockResolvedValue({ error: null });
-
-    const mockDb = {
-      rpc: vi.fn().mockResolvedValue({ data: null, error: new Error("RPC not found") }),
-      from: vi.fn((table: string) => {
-        if (table === "institutions") {
-          return {
-            select: vi.fn().mockReturnValue({
-              eq: vi.fn().mockReturnValue({
-                single: vi.fn().mockResolvedValue({
-                  data: { id: "inst-1", access_expires_at: futureExpiry },
-                  error: null,
-                }),
-              }),
-            }),
-            update: updateInstMock,
-          };
-        }
-        if (table === "institution_entitlements") {
-          return {
-            select: vi.fn().mockReturnValue({
-              eq: vi.fn().mockReturnValue({
-                maybeSingle: vi.fn().mockResolvedValue({
-                  data: { expires_at: futureExpiry },
-                  error: null,
-                }),
-              }),
-            }),
-            upsert: upsertEntMock,
-          };
-        }
-        if (table === "team_payments") {
-          return {
-            select: vi.fn().mockReturnValue({
-              eq: vi.fn().mockReturnValue({
-                maybeSingle: vi.fn().mockResolvedValue({ data: null }),
-              }),
-            }),
-            insert: insertMock,
-          };
-        }
-        return {};
-      }),
-    };
-
-    (adminClient as unknown as ReturnType<typeof vi.fn>).mockReturnValue(mockDb);
+  it("delegates early renewal to the transactional settlement function", async () => {
+    vi.mocked(maybeOne).mockResolvedValue({ id: "pay-123" });
 
     const paymentId = await recordServerTeamPayment({
       institutionId: "inst-1",
@@ -334,52 +215,18 @@ describe("recordServerTeamPayment billing helper", () => {
     });
 
     expect(paymentId).toBe("pay-123");
-    const insertCall = insertMock.mock.calls[0][0];
-    expect(insertCall.receipt_reference).toBe("REC-2026-001");
-    expect(new Date(insertCall.starts_at).getTime()).toBe(new Date(futureExpiry).getTime());
-    const expectedEndMs = new Date(futureExpiry).getTime() + 365 * 24 * 60 * 60 * 1000;
-    expect(new Date(insertCall.expires_at).getTime()).toBe(expectedEndMs);
+    expect(maybeOne).toHaveBeenCalledExactlyOnceWith(
+      "select public.settle_team_payment($1, $2, $3, $4, $5, $6, $7, $8, $9) as id",
+      ["inst-1", 50000000, "NGN", "bank_transfer", "2026-10-19", "REC-2026-001", "admin@siwit.test", 365, null],
+    );
+    expect(query).not.toHaveBeenCalled();
   });
 
   it("rejects duplicate receipt references", async () => {
-    const mockDb = {
-      rpc: vi.fn().mockResolvedValue({ data: null, error: new Error("RPC not found") }),
-      from: vi.fn((table: string) => {
-        if (table === "institutions") {
-          return {
-            select: vi.fn().mockReturnValue({
-              eq: vi.fn().mockReturnValue({
-                single: vi.fn().mockResolvedValue({
-                  data: { id: "inst-1", access_expires_at: null },
-                  error: null,
-                }),
-              }),
-            }),
-          };
-        }
-        if (table === "institution_entitlements") {
-          return {
-            select: vi.fn().mockReturnValue({
-              eq: vi.fn().mockReturnValue({
-                maybeSingle: vi.fn().mockResolvedValue({ data: null }),
-              }),
-            }),
-          };
-        }
-        if (table === "team_payments") {
-          return {
-            select: vi.fn().mockReturnValue({
-              eq: vi.fn().mockReturnValue({
-                maybeSingle: vi.fn().mockResolvedValue({ data: { id: "existing-pay" } }),
-              }),
-            }),
-          };
-        }
-        return {};
-      }),
-    };
-
-    (adminClient as unknown as ReturnType<typeof vi.fn>).mockReturnValue(mockDb);
+    vi.mocked(maybeOne).mockRejectedValue(Object.assign(new Error("Duplicate key"), {
+      code: "23505",
+      constraint: "team_payments_receipt_reference_key",
+    }));
 
     await expect(
       recordServerTeamPayment({
@@ -390,8 +237,9 @@ describe("recordServerTeamPayment billing helper", () => {
         receivedDate: "2026-10-19",
         receiptReference: "DUPLICATE-REF",
         recordingAdminEmail: "admin@siwit.test",
-      })
+      }),
     ).rejects.toThrow(/already been recorded/);
+    expect(query).not.toHaveBeenCalled();
   });
 });
 
@@ -401,7 +249,7 @@ describe("API Route Integration Handlers", () => {
   });
 
   it("app/api/institutions/route.ts: platform admin creates institution with evidence and placeholder owner membership", async () => {
-    const mockDb = createMockDb({
+    mockDatabase({
       callerUser: { id: "admin-uid", email: "admin@siwit.test" },
       callerMemberships: [],
       institution: {
@@ -417,7 +265,6 @@ describe("API Route Integration Handlers", () => {
       },
       duplicateCheck: null,
     });
-    (adminClient as unknown as ReturnType<typeof vi.fn>).mockReturnValue(mockDb);
 
     const req = new NextRequest("http://localhost:3000/api/institutions", {
       method: "POST",
@@ -443,7 +290,7 @@ describe("API Route Integration Handlers", () => {
   });
 
   it("app/api/data/route.ts: addStudent requires mandatory full name and matric number, enforces session duplicate checks", async () => {
-    const mockDb = createMockDb({
+    mockDatabase({
       callerUser: { id: "admin-uid", email: "school-admin@uni.edu.ng" },
       callerMemberships: [{ id: "admin-mem", institution_id: "inst-1", role: "institution_admin", active: true }],
       institution: {
@@ -454,7 +301,6 @@ describe("API Route Integration Handlers", () => {
       duplicateCheck: null,
       insertResult: { id: "student-mem-1" },
     });
-    (adminClient as unknown as ReturnType<typeof vi.fn>).mockReturnValue(mockDb);
 
     // 1. Missing full name rejected
     const badReq = new NextRequest("http://localhost:3000/api/data", {
@@ -495,7 +341,7 @@ describe("API Route Integration Handlers", () => {
 
   it("app/api/data/route.ts: correctStudentIdentity blocks self-correction and records audit record", async () => {
     // Caller is a student who also holds institution_admin role attempting to edit their own record
-    const mockDb = createMockDb({
+    mockDatabase({
       callerUser: { id: "dual-role-uid", email: "amara@uni.edu.ng" },
       callerMemberships: [{ id: "dual-mem", institution_id: "inst-1", role: "institution_admin", active: true }],
       institution: { id: "inst-1", status: "approved", access_expires_at: new Date(Date.now() + 86400000).toISOString() },
@@ -507,7 +353,6 @@ describe("API Route Integration Handlers", () => {
         institution_id: "inst-1",
       },
     });
-    (adminClient as unknown as ReturnType<typeof vi.fn>).mockReturnValue(mockDb);
 
     const req = new NextRequest("http://localhost:3000/api/data", {
       method: "POST",
@@ -526,12 +371,11 @@ describe("API Route Integration Handlers", () => {
   });
 
   it("app/api/data/route.ts: updateStudentProfile strictly rejects school-controlled fields", async () => {
-    const mockDb = createMockDb({
+    mockDatabase({
       callerUser: { id: "student-uid", email: "student@uni.edu.ng" },
       callerMemberships: [{ id: "mem-std", institution_id: "inst-1", role: "student", active: true }],
       institution: { id: "inst-1", status: "approved", access_expires_at: new Date(Date.now() + 86400000).toISOString() },
     });
-    (adminClient as unknown as ReturnType<typeof vi.fn>).mockReturnValue(mockDb);
 
     const req = new NextRequest("http://localhost:3000/api/data", {
       method: "POST",
@@ -550,13 +394,12 @@ describe("API Route Integration Handlers", () => {
   });
 
   it("app/api/data/route.ts: reviewInstitutionalReport blocks self-review and requires remarks", async () => {
-    const mockDb = createMockDb({
+    mockDatabase({
       callerUser: { id: "reviewer-uid", email: "amara@uni.edu.ng" },
       callerMemberships: [{ id: "rev-mem", institution_id: "inst-1", role: "reviewer", active: true }],
       institution: { id: "inst-1", status: "approved", access_expires_at: new Date(Date.now() + 86400000).toISOString() },
       studentTarget: { id: "target-std", email: "amara@uni.edu.ng", institution_id: "inst-1" },
     });
-    (adminClient as unknown as ReturnType<typeof vi.fn>).mockReturnValue(mockDb);
 
     const req = new NextRequest("http://localhost:3000/api/data", {
       method: "POST",
@@ -595,7 +438,7 @@ describe("API Route Integration Handlers", () => {
       invitation_status: "claimed",
     };
 
-    const mockDb = createMockDb({
+    mockDatabase({
       callerUser: { id: "student-uid-77", email: "newstudent@uni.edu.ng" },
       callerMemberships: [],
       unclaimedRoster: rosterRecord,
@@ -607,7 +450,6 @@ describe("API Route Integration Handlers", () => {
         access_expires_at: new Date(Date.now() + 86400000 * 30).toISOString(),
       },
     });
-    (adminClient as unknown as ReturnType<typeof vi.fn>).mockReturnValue(mockDb);
 
     const req = new NextRequest("http://localhost:3000/api/session", {
       method: "GET",
@@ -623,5 +465,91 @@ describe("API Route Integration Handlers", () => {
     expect(json.membership.session).toBe("2025/2026");
     expect(json.membership.claim_status).toBe("claimed");
     expect(json.membership.invitation_status).toBe("claimed");
+  });
+
+  it("keeps same-role memberships selectable by institution", async () => {
+    mockDatabase({
+      callerMemberships: [
+        { id: "reviewer-a", institution_id: "inst-a", role: "reviewer", active: true },
+        { id: "reviewer-b", institution_id: "inst-b", role: "reviewer", active: true },
+      ],
+    });
+
+    const res = await sessionGet(new NextRequest("http://localhost:3000/api/session?institutionId=inst-b", {
+      headers: { authorization: "Bearer token" },
+    }));
+
+    expect(res.status).toBe(200);
+    const json = await res.json();
+    expect(json.membership).toMatchObject({ id: "reviewer-b", role: "reviewer" });
+    expect(json.memberships).toHaveLength(2);
+  });
+
+  it("blocks existing mixed roles regardless of the chosen institution", async () => {
+    mockDatabase({
+      callerMemberships: [
+        { id: "reviewer-a", institution_id: "inst-a", role: "reviewer", active: true },
+        { id: "student-b", institution_id: "inst-b", role: "student", active: true },
+      ],
+    });
+    const headers = { authorization: "Bearer token", "x-institution-id": "inst-b" };
+
+    const sessionRes = await sessionGet(new NextRequest("http://localhost:3000/api/session", { headers }));
+    const dataRes = await dataGet(new NextRequest("http://localhost:3000/api/data", { headers }));
+
+    expect(sessionRes.status).toBe(409);
+    expect(dataRes.status).toBe(409);
+    expect(await sessionRes.json()).toMatchObject({ error: expect.stringMatching(/different account role/i) });
+  });
+
+  it("rejects a different provisional role for the same normalized email before claim", async () => {
+    mockDatabase({
+      callerUser: { id: "existing-reviewer", email: "owner+review@uni.edu.ng" },
+      callerMemberships: [{ id: "reviewer-a", institution_id: "inst-a", role: "reviewer", active: true }],
+      emailMemberships: [{ email: "  OWNER+REVIEW@uni.edu.ng ", role: "institution_admin" }],
+    });
+
+    const res = await sessionGet(new NextRequest("http://localhost:3000/api/session?institutionId=inst-b", {
+      headers: { authorization: "Bearer token" },
+    }));
+
+    expect(res.status).toBe(409);
+  });
+
+  it("does not grant platform access to a configured admin with an existing institution role", async () => {
+    mockDatabase({
+      callerUser: { id: "platform-admin", email: "admin@siwit.test" },
+      callerMemberships: [{ id: "student-a", institution_id: "inst-a", role: "student", active: true }],
+    });
+
+    const res = await dataGet(new NextRequest("http://localhost:3000/api/data?view=admin", {
+      headers: { authorization: "Bearer token" },
+    }));
+
+    expect(res.status).toBe(409);
+  });
+
+  it("does not enroll an existing reviewer as a student through another institution", async () => {
+    mockDatabase({
+      callerMemberships: [{ id: "owner-a", institution_id: "inst-a", role: "institution_admin", active: true }],
+      emailMemberships: [{ email: "Reviewer@School.Test", role: "reviewer" }],
+      insertResult: { id: "student-a" },
+    });
+
+    const res = await dataPost(new NextRequest("http://localhost:3000/api/data", {
+      method: "POST",
+      headers: { authorization: "Bearer token", "content-type": "application/json" },
+      body: JSON.stringify({
+        action: "addStudent", email: "reviewer@school.test", fullName: "Existing Reviewer",
+        matricNumber: "2026/01", department: "Engineering", session: "2025/2026",
+      }),
+    }));
+
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ error: expect.stringMatching(/different account role/i) });
+    expect(maybeOne).not.toHaveBeenCalledWith(
+      expect.stringContaining("insert into public.memberships"),
+      expect.anything(),
+    );
   });
 });

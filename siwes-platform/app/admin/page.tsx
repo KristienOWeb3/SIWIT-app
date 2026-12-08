@@ -37,15 +37,17 @@ import {
 import { initialDemoState } from "@/lib/demo";
 import LogbookDocument from "../logbook-document";
 import AdminWaitlist from "@/components/admin-waitlist";
+import AccountWorkspace from "@/components/account-workspace";
 
 type TabId = "queue" | "waitlist" | "directory" | "templates" | "audit" | "support";
 const ADMIN_NAV: ManagementNavItem[] = [
-  { id: "queue", label: "Verification queue", shortLabel: "Review", icon: "clipboard" },
+  // Cases first: the verification queue is the admin home.
+  { id: "queue", label: "Cases", shortLabel: "Cases", icon: "clipboard" },
   { id: "waitlist", label: "Waitlist", shortLabel: "Waitlist", icon: "users" },
-  { id: "directory", label: "Organization directory", shortLabel: "Directory", icon: "briefcase" },
-  { id: "templates", label: "University templates", shortLabel: "Templates", icon: "document" },
-  { id: "audit", label: "Activity log", shortLabel: "Activity", icon: "document" },
-  { id: "support", label: "Support & system", shortLabel: "Support", icon: "settings" },
+  { id: "directory", label: "Organisations and payments", shortLabel: "Organisations", icon: "briefcase" },
+  { id: "templates", label: "Logbook formats", shortLabel: "Formats", icon: "document" },
+  { id: "audit", label: "Activity", shortLabel: "Activity", icon: "document" },
+  { id: "support", label: "Support", shortLabel: "Support", icon: "settings" },
 ];
 
 function formatLagosDateTime(dateStr?: string | Date): string {
@@ -67,16 +69,18 @@ function formatLagosDateTime(dateStr?: string | Date): string {
 }
 
 export default function AdminConsolePage() {
+  return <AccountWorkspace path="/admin"><AdminConsole /></AccountWorkspace>;
+}
+
+function AdminConsole() {
   const [state, setState] = useState<AccountContractState | null>(null);
   const [activeTab, setActiveTab] = useState<TabId>("queue");
   const [selectedOrgId, setSelectedOrgId] = useState<string>("sahel-data");
   const [notice, setNotice] = useState<{ type: "success" | "error" | "info"; text: string } | null>(null);
 
   // Verification form state
-  const [approveEvidence, setApproveEvidence] = useState("");
-  const [approveReason, setApproveReason] = useState("");
-  const [returnReason, setReturnReason] = useState("");
-  const [rejectReason, setRejectReason] = useState("");
+  const [decisionNote, setDecisionNote] = useState("");
+  const [checkedEvidence, setCheckedEvidence] = useState<string[]>([]);
 
   // Directory filter state
   const [dirSearch, setDirSearch] = useState("");
@@ -152,28 +156,11 @@ export default function AdminConsolePage() {
     setState(loaded);
   }, []);
 
-  // Update default form inputs when selected organization changes
+  // A new case starts with an empty note and nothing ticked.
   useEffect(() => {
-    if (!state) return;
-    const org = state.organizations.find((o) => o.id === selectedOrgId);
-    if (!org) return;
-
-    if (org.type === "business") {
-      setApproveEvidence(
-        `CAC Registration Certificate ${org.metadata?.cacNumber ?? "RC-891044"} verified via independent registry; physical training premises inspected at ${org.metadata?.physicalAddress ?? "training site"} with utility corroboration; applicant authority confirmed.`
-      );
-      setApproveReason("Full compliance with business training branch standards and identity requirements.");
-      setReturnReason("Physical workshop photos and utility bill mismatch the registered address; please re-upload valid proof of address.");
-      setRejectReason("CAC registration number invalid or business does not provide qualified technical SIWES training.");
-    } else {
-      setApproveEvidence(
-        `Formal university senate participation appointment ${org.metadata?.institutionAuthorityRecord ?? "Senate Directive"} confirmed with official institution domain registrar.`
-      );
-      setApproveReason("Verified institutional authority record and designated SIWES coordinator credentials.");
-      setReturnReason("Applicant email is not authorized on the institutional senate roster; please supply official appointment letter.");
-      setRejectReason("Institution domain is invalid or unaccredited by the National Universities Commission / NBTE.");
-    }
-  }, [selectedOrgId, state]);
+    setDecisionNote("");
+    setCheckedEvidence([]);
+  }, [selectedOrgId]);
 
   // Derived collections
   const organizations = state?.organizations ?? [];
@@ -280,8 +267,8 @@ export default function AdminConsolePage() {
       "admin@siwit.test",
       org.id,
       "verified",
-      approveReason || "Approved after thorough corroboration",
-      approveEvidence || "Independent corroboration record",
+      decisionNote.trim() || "Approved after corroborating the evidence",
+      checkedEvidence.length ? `Checked: ${checkedEvidence.join(", ")}` : "Independent corroboration record",
       state
     );
     if (!res.ok) {
@@ -298,7 +285,7 @@ export default function AdminConsolePage() {
 
   function handleReturn(org: Organization) {
     if (!state) return;
-    if (!returnReason.trim()) {
+    if (!decisionNote.trim()) {
       setNotice({ type: "error", text: "Please enter a specific reason when returning an application for information." });
       return;
     }
@@ -306,7 +293,7 @@ export default function AdminConsolePage() {
       "admin@siwit.test",
       org.id,
       "returned",
-      returnReason,
+      decisionNote.trim(),
       "Returned for applicant correction/clarification",
       state
     );
@@ -318,13 +305,13 @@ export default function AdminConsolePage() {
     setState(res.state);
     setNotice({
       type: "info",
-      text: `Returned ${org.name} for information. Reason recorded: "${returnReason}".`,
+      text: `Returned ${org.name} for information. Reason recorded: "${decisionNote.trim()}".`,
     });
   }
 
   function handleReject(org: Organization) {
     if (!state) return;
-    if (!rejectReason.trim()) {
+    if (!decisionNote.trim()) {
       setNotice({ type: "error", text: "Please enter a specific rejection reason." });
       return;
     }
@@ -332,7 +319,7 @@ export default function AdminConsolePage() {
       "admin@siwit.test",
       org.id,
       "rejected",
-      rejectReason,
+      decisionNote.trim(),
       "Application rejected by platform administration",
       state
     );
@@ -851,7 +838,7 @@ export default function AdminConsolePage() {
   }
 
   return (
-    <ManagementShell context="PLATFORM ADMIN SPACE" name="SIWIT administration" role="Platform Admin" initials="SA" items={ADMIN_NAV} activeId={activeTab} onNavigate={(id) => setActiveTab(id as TabId)} intro="Review organizations and manage platform access."
+    <ManagementShell context="SIWIT admin · Placement desk" name="SIWIT admin" role="Placement desk" initials="SA" org={{ name: "SIWIT admin", lines: ["Placement desk", "Verification and support"] }} items={ADMIN_NAV.map((item) => item.id === "queue" ? { ...item, label: `Cases · ${organizations.filter((o) => o.verificationStatus === "pending" || o.verificationStatus === "returned").length}` } : item)} activeId={activeTab} onNavigate={(id) => setActiveTab(id as TabId)} intro="Review organizations and manage platform access."
       actions={<button className="button outline" onClick={() => setSwitcherOpen(true)}>Demo roles</button>}
     >
       <div className="admin-main">
@@ -870,418 +857,93 @@ export default function AdminConsolePage() {
 
           {activeTab === "waitlist" && <AdminWaitlist />}
 
-          {/* TAB 1: ENTITY VERIFICATION QUEUE */}
           {activeTab === "queue" && (
-            <div>
-              {/* Boundary Rules Notice Box */}
-              <details className="admin-boundary-box"><summary>Verification requirements</summary>
-                <ul>
-                  <li>
-                    <strong>Owners CANNOT self-verify:</strong> Organization owners are strictly prohibited from approving their own business or institution.
-                  </li>
-                  <li>
-                    <strong>Pre-verification restrictions:</strong> Pending/returned applicants can complete profile onboarding but CANNOT activate staff/supervisor grants, load real student rosters, accept student placements, or issue trusted logbook sign-offs.
-                  </li>
-                  <li>
-                    <strong>Corroboration requirement:</strong> A website, domain email, uploaded certificate or Google pin alone is insufficient; platform admin must record independently corroborated evidence notes and specific decision reasons.
-                  </li>
-                </ul>
-              </details>
-
-              <div className="admin-panel">
-                <div className="admin-panel-head">
-                  <div>
-                    <span className="eyebrow">Onboarding Review</span>
-                    <h2>Entity Verification Queue</h2>
-                  </div>
-                  <div className="admin-queue-filters">
-                    <button
-                      className={`admin-filter-pill ${queueFilter === "all" ? "active" : ""}`}
-                      onClick={() => setQueueFilter("all")}
-                    >
-                      All in Queue ({organizations.filter((o) => o.verificationStatus === "pending" || o.verificationStatus === "returned").length})
-                    </button>
-                    <button
-                      className={`admin-filter-pill ${queueFilter === "business" ? "active" : ""}`}
-                      onClick={() => setQueueFilter("business")}
-                    >
-                      Businesses ({organizations.filter((o) => (o.verificationStatus === "pending" || o.verificationStatus === "returned") && o.type === "business").length})
-                    </button>
-                    <button
-                      className={`admin-filter-pill ${queueFilter === "institution" ? "active" : ""}`}
-                      onClick={() => setQueueFilter("institution")}
-                    >
-                      Institutions ({organizations.filter((o) => (o.verificationStatus === "pending" || o.verificationStatus === "returned") && o.type === "institution").length})
-                    </button>
-                  </div>
+            <div className="rd-case-grid">
+              <section className="rd-case-list" aria-label="Open cases">
+                <p className="rd-case-count">{queueOrgs.length} open</p>
+                <div className="rd-filters" role="group" aria-label="Filter cases">
+                  {([["all", "All"], ["business", "Businesses"], ["institution", "Schools"]] as const).map(([id, label]) => <button key={id} aria-pressed={queueFilter === id} onClick={() => setQueueFilter(id)}>{label}</button>)}
                 </div>
+                {queueOrgs.length === 0 ? <p className="rd-case-empty">No cases waiting in this view.</p> : queueOrgs.map((org) => {
+                  const isSelected = org.id === selectedOrg?.id;
+                  return <button key={org.id} className={`rd-case ${isSelected ? "is-selected" : ""}`} onClick={() => setSelectedOrgId(org.id)} aria-pressed={isSelected}>
+                    <strong>{org.name}</strong>
+                    <small>{org.type === "business" ? "Business application" : "School application"} · {org.verificationStatus === "returned" ? "returned, waiting for applicant" : "pending"}</small>
+                  </button>;
+                })}
+                <details className="rd-case-rules"><summary>Verification rules</summary>
+                  <ul>
+                    <li>Owners can never verify their own organisation.</li>
+                    <li>Until verified, an applicant can finish their profile but cannot invite supervisors, load a roster or accept students.</li>
+                    <li>A website, domain email, certificate or map pin alone is not enough. Record what you corroborated independently.</li>
+                  </ul>
+                </details>
+              </section>
 
-                <div className="admin-queue-grid">
-                  {/* Entity List */}
-                  <div className="admin-queue-sidebar">
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                      <span style={{ fontSize: "12px", fontWeight: 700, color: "#0a0a0a" }}>
-                        Applications Waiting ({queueOrgs.length})
-                      </span>
-                    </div>
+              {selectedOrg ? (() => {
+                const meta = selectedOrg.metadata;
+                const lastRecord = selectedOrg.verificationHistory[0];
+                const evidence = selectedOrg.type === "business" ? [
+                  { key: "authority", title: "Applicant authority", detail: `${meta?.applicantAuthority ?? "Authority not stated"} · ${selectedOrg.ownerEmail}` },
+                  { key: "registration", title: "Business registration", detail: meta?.cacNumber ? `CAC ${meta.cacNumber}` : "No registration number given", link: meta?.website },
+                  { key: "address", title: "Physical address", detail: [meta?.physicalAddress ?? "No address given", meta?.mapReference].filter(Boolean).join(" · ") },
+                  { key: "contact", title: "Business contact", detail: meta?.businessEmail ?? selectedOrg.ownerEmail },
+                  { key: "training", title: "Training model and capacity", detail: `${(meta?.trainingActivities ?? []).join(", ") || "Activities not listed"} · up to ${selectedOrg.capacityLimit ?? 5} students at a time`, declared: true },
+                ] : [
+                  { key: "authority", title: "Institution authority record", detail: meta?.institutionAuthorityRecord ?? "No authority record given" },
+                  { key: "domain", title: "Official domain and contact", detail: [meta?.schoolDomain ?? "No domain given", selectedOrg.officialContactEmail ?? meta?.officialContactEmail ?? selectedOrg.ownerEmail].join(" · ") },
+                  { key: "address", title: "Campus address", detail: meta?.physicalAddress ?? "No address given" },
+                  { key: "owner", title: "SIWES office administrator", detail: `${selectedOrg.intendedOwnerName ?? meta?.intendedOwnerName ?? "Name not given"} · ${selectedOrg.intendedOwnerEmail ?? selectedOrg.ownerEmail}`, declared: true, status: selectedOrg.ownerClaimed ? "Signed in" : "Not signed in yet" },
+                ];
+                const required = evidence.filter((item) => !item.declared);
+                const allChecked = required.every((item) => checkedEvidence.includes(item.key));
+                const instEnt = selectedOrg.type === "institution" ? state.entitlements.find((e) => e.institutionId === selectedOrg.id) : undefined;
+                const entActive = instEnt && instEnt.status === "active" && (!instEnt.expiresAt || Date.parse(instEnt.expiresAt) > Date.now());
+                const payments = state.teamPayments?.filter((tp) => tp.institutionId === selectedOrg.id) ?? [];
+                return <article className="rd-case-detail" aria-labelledby="admin-case-title">
+                  <header className="rd-card">
+                    <span className="rd-eyebrow">{selectedOrg.type === "business" ? "Business application" : "School application"} · {selectedOrg.verificationStatus}{meta?.flaggedDuplicate ? " · possible duplicate" : ""}</span>
+                    <h2 id="admin-case-title">{selectedOrg.name}</h2>
+                    <p>{lastRecord ? `Last decision: ${lastRecord.decision}, ${formatLagosDateTime(lastRecord.timestamp)}` : "No decision yet"} · {selectedOrg.units.length || 1} {selectedOrg.units.length === 1 ? "site" : "sites"}</p>
+                  </header>
 
-                    <div className="admin-entity-list">
-                      {queueOrgs.length === 0 ? (
-                        <div style={{ textAlign: "center", padding: "30px 10px", color: "#525252", fontSize: "12.5px" }}>
-                          ✓ No organizations pending verification in this queue view.
-                        </div>
-                      ) : (
-                        queueOrgs.map((org) => {
-                          const isSelected = org.id === selectedOrg?.id;
-                          return (
-                            <button
-                              key={org.id}
-                              className={`admin-entity-card ${isSelected ? "selected" : ""}`}
-                              onClick={() => setSelectedOrgId(org.id)}
-                            >
-                              <div className="admin-entity-card-top">
-                                <span className={`admin-badge type-${org.type}`}>{org.type}</span>
-                                <span className={`admin-badge ${org.verificationStatus}`}>{org.verificationStatus}</span>
-                              </div>
-                              <strong>{org.name}</strong>
-                              <small>{org.ownerEmail}</small>
-                            </button>
-                          );
-                        })
-                      )}
-                    </div>
-                  </div>
+                  <section className="rd-card" aria-labelledby="admin-case-evidence">
+                    <h3 id="admin-case-evidence">Evidence</h3>
+                    <ul className="rd-checklist">
+                      {evidence.map((item) => {
+                        const done = checkedEvidence.includes(item.key);
+                        return <li key={item.key}>
+                          {item.declared ? <span className="rd-check is-declared" aria-hidden="true" /> : <button type="button" className={`rd-check ${done ? "is-done" : ""}`} aria-pressed={done} aria-label={`${item.title} checked`} onClick={() => setCheckedEvidence(done ? checkedEvidence.filter((key) => key !== item.key) : [...checkedEvidence, item.key])}>{done ? "✓" : ""}</button>}
+                          <div><strong>{item.title}</strong><small>{item.detail}</small></div>
+                          <span className="rd-check-side">{"link" in item && item.link ? <a className="rd-link" href={item.link} target="_blank" rel="noreferrer">Open website</a> : "status" in item ? item.status : item.declared ? "Declared" : done ? "Checked" : "To check"}</span>
+                        </li>;
+                      })}
+                    </ul>
+                  </section>
 
-                  {/* Detailed Inspection Card */}
-                  {selectedOrg ? (
-                    <div className="admin-inspect-container">
-                      <div className="admin-inspect-header">
-                        <div>
-                          <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "6px" }}>
-                            <span className={`admin-badge type-${selectedOrg.type}`}>{selectedOrg.type}</span>
-                            <span className={`admin-badge ${selectedOrg.verificationStatus}`}>
-                              Status: {selectedOrg.verificationStatus}
-                            </span>
-                            {selectedOrg.metadata?.flaggedDuplicate && (
-                              <span className="admin-badge rejected">⚠ Potential Duplicate</span>
-                            )}
-                          </div>
-                          <h3>{selectedOrg.name}</h3>
-                          <p>
-                            Owner / Submitting Contact: <strong>{selectedOrg.ownerEmail}</strong> • ID: <code>{selectedOrg.id}</code>
-                          </p>
-                        </div>
+                  {selectedOrg.type === "institution" && <section className="rd-card" aria-labelledby="admin-case-payment">
+                    <div className="rd-card-head"><h3 id="admin-case-payment">Payment and access</h3><span className={`rd-pill ${entActive ? "is-done" : "is-attention"}`}>{entActive ? `Active until ${instEnt?.expiresAt?.slice(0, 10)}` : instEnt ? "Expired" : "Not paid"}</span></div>
+                    <p className="rd-case-note">{payments.length ? `${payments.length} payment${payments.length === 1 ? "" : "s"} recorded. Paying early keeps the remaining time.` : "No payment recorded for this school yet."}</p>
+                    {payments.length > 0 && <div className="rd-table-wrap"><table className="rd-table"><thead><tr><th>Receipt</th><th>Amount</th><th>Method</th><th>Access</th></tr></thead><tbody>{payments.map((tp) => <tr key={tp.id}><td><strong>{tp.receiptReference}</strong><small>Received {tp.receivedDate}</small></td><td>₦{tp.amount.toLocaleString()}</td><td style={{ textTransform: "capitalize" }}>{tp.paymentMethod.replace("_", " ")}</td><td>{tp.startsAt.slice(0, 10)} to {tp.expiresAt.slice(0, 10)}</td></tr>)}</tbody></table></div>}
+                    <button type="button" className="rd-secondary" onClick={() => { setPaymentModalOrg(selectedOrg); setPaymentAmount(250000); setPaymentReceiptRef(`REC-${selectedOrg.name.slice(0, 3).toUpperCase()}-${Date.now().toString().slice(-4)}`); setPaymentNotes(""); setPaymentError(""); }}>Record a payment</button>
+                  </section>}
 
-                        <button
-                          className="admin-btn outline"
-                          onClick={() => handleTestSelfVerify(selectedOrg)}
-                          title="Simulate what happens if owner tries to verify their own entity"
-                        >
-                          🧪 Test Self-Verify Denial
-                        </button>
-                      </div>
+                  <section className="rd-card" aria-labelledby="admin-case-decision">
+                    <h3 id="admin-case-decision">Decision</h3>
+                    <label className="rd-field"><span>Reason or note</span><textarea rows={4} value={decisionNote} onChange={(e) => setDecisionNote(e.target.value)} placeholder={selectedOrg.type === "business" ? "For example: photos match the address and the site contact confirmed by phone." : "For example: appointment letter confirmed with the registrar."} /></label>
+                    <button className="rd-primary is-block" disabled={!allChecked} onClick={() => handleApprove(selectedOrg)}>Approve {selectedOrg.type === "business" ? "business" : "school"}</button>
+                    <button className="rd-secondary is-block" onClick={() => handleReturn(selectedOrg)}>Return for more information</button>
+                    <div className="rd-case-reject"><button className="rd-link is-danger" onClick={() => handleReject(selectedOrg)}>Reject application</button></div>
+                    <p className="rd-case-note">{allChecked ? "Approving lets the owner invite supervisors and accept students. It doesn't check school or course eligibility." : `Tick each check you have done to approve (${required.filter((item) => checkedEvidence.includes(item.key)).length} of ${required.length}). Returning or rejecting needs a reason.`}</p>
+                  </section>
 
-                      {/* Deep Inspection Data Grid */}
-                      <div className="admin-data-grid">
-                        {selectedOrg.type === "business" ? (
-                          <>
-                            <div className="admin-data-item">
-                              <span>Business Registration / Identity</span>
-                              <strong>{selectedOrg.metadata?.cacNumber ?? "RC-891044 (Corporate Affairs Commission)"}</strong>
-                            </div>
-                            <div className="admin-data-item">
-                              <span>Official Corporate Website</span>
-                              <strong>
-                                <a
-                                  href={selectedOrg.metadata?.website ?? "https://saheldataworks.ng"}
-                                  target="_blank"
-                                  rel="noreferrer"
-                                  style={{ color: "#525252", textDecoration: "underline" }}
-                                >
-                                  {selectedOrg.metadata?.website ?? "https://saheldataworks.ng"} ↗
-                                </a>
-                              </strong>
-                            </div>
-                            <div className="admin-data-item">
-                              <span>Corporate Domain Email</span>
-                              <strong>{selectedOrg.metadata?.businessEmail ?? selectedOrg.ownerEmail}</strong>
-                            </div>
-                            <div className="admin-data-item">
-                              <span>Applicant Authority / Representative</span>
-                              <strong>{selectedOrg.metadata?.applicantAuthority ?? "Managing Director / Board Resolution on file"}</strong>
-                            </div>
-                            <div className="admin-data-item span-2">
-                              <span>Physical Training Location / Workshop Address</span>
-                              <strong>{selectedOrg.metadata?.physicalAddress ?? "Suite 401, Northern Technology Park, Kano Central"}</strong>
-                            </div>
-                            <div className="admin-data-item">
-                              <span>Geographical / Map Reference</span>
-                              <strong>{selectedOrg.metadata?.mapReference ?? "12.0022° N, 8.5920° E (Kano Municipal)"}</strong>
-                            </div>
-                            <div className="admin-data-item">
-                              <span>Approved Branches / Intake Capacity</span>
-                              <strong>
-                                {selectedOrg.units.length > 0 ? `${selectedOrg.units.length} branches defined` : "Direct single-facility branch"} • Max capacity: {selectedOrg.capacityLimit ?? 5} students
-                              </strong>
-                            </div>
-                            <div className="admin-data-item span-2">
-                              <span>Verified Technical Training Activities</span>
-                              <div className="admin-tag-list">
-                                {(
-                                  selectedOrg.metadata?.trainingActivities ?? [
-                                    "Data Engineering",
-                                    "Cloud Infrastructure",
-                                    "Applied Machine Learning",
-                                    "Hardware Systems",
-                                  ]
-                                ).map((act, i) => (
-                                  <span key={i} className="admin-tag">
-                                    • {act}
-                                  </span>
-                                ))}
-                              </div>
-                            </div>
-                          </>
-                        ) : (
-                          <>
-                            {/* Block 1: Institution Verification Status */}
-                            <div className="admin-data-item span-2" style={{ background: "#ffffff", border: "1px solid #e5e5e5", borderRadius: "10px", padding: "14px", display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
-                              <div style={{ gridColumn: "span 2", display: "flex", alignItems: "center", justifyContent: "space-between", borderBottom: "1px solid #e5e5e5", paddingBottom: "8px" }}>
-                                <strong style={{ fontSize: "13px", color: "#0a0a0a" }}>1. 🏛️ Institution Verification Status</strong>
-                                <span className={`admin-badge ${selectedOrg.verificationStatus}`}>
-                                  STATUS: {selectedOrg.verificationStatus.toUpperCase()}
-                                </span>
-                              </div>
-                              <div>
-                                <span style={{ fontSize: "11px", color: "#525252" }}>Reviewing Administrator</span>
-                                <strong style={{ display: "block", fontSize: "12px" }}>
-                                  {selectedOrg.verificationHistory?.at(-1)?.adminEmail ?? selectedOrg.createdByAdminEmail ?? "admin@siwit.test"}
-                                </strong>
-                              </div>
-                              <div>
-                                <span style={{ fontSize: "11px", color: "#525252" }}>Official School Domain / Website</span>
-                                <strong style={{ display: "block", fontSize: "12px" }}>
-                                  {selectedOrg.metadata?.schoolDomain ?? "Not configured"}
-                                </strong>
-                              </div>
-                              <div>
-                                <span style={{ fontSize: "11px", color: "#525252" }}>Official Contact Email</span>
-                                <strong style={{ display: "block", fontSize: "12px" }}>
-                                  {selectedOrg.officialContactEmail ?? selectedOrg.metadata?.officialContactEmail ?? selectedOrg.ownerEmail}
-                                </strong>
-                              </div>
-                              <div>
-                                <span style={{ fontSize: "11px", color: "#525252" }}>Campus Physical Location</span>
-                                <strong style={{ display: "block", fontSize: "12px" }}>
-                                  {selectedOrg.metadata?.physicalAddress ?? "Campus Way, Main Campus"}
-                                </strong>
-                              </div>
-                              <div style={{ gridColumn: "span 2" }}>
-                                <span style={{ fontSize: "11px", color: "#525252" }}>Corroborated Evidence Record Checked</span>
-                                <strong style={{ display: "block", fontSize: "12px", color: "#0a0a0a" }}>
-                                  {selectedOrg.metadata?.institutionAuthorityRecord ?? selectedOrg.verificationHistory?.at(-1)?.evidence ?? "Official accreditation record"}
-                                </strong>
-                              </div>
-                            </div>
-
-                            {/* Block 2: Owner Activation Status */}
-                            <div className="admin-data-item span-2" style={{ background: "#ffffff", border: "1px solid #e5e5e5", borderRadius: "10px", padding: "14px", display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
-                              <div style={{ gridColumn: "span 2", display: "flex", alignItems: "center", justifyContent: "space-between", borderBottom: "1px solid #e5e5e5", paddingBottom: "8px" }}>
-                                <strong style={{ fontSize: "13px", color: "#0a0a0a" }}>2. 👤 Owner Activation Status</strong>
-                                <span className={`admin-badge ${selectedOrg.ownerClaimed ? "verified" : "returned"}`}>
-                                  {selectedOrg.ownerClaimed ? "OWNER CLAIMED" : "PENDING OWNER CLAIM"}
-                                </span>
-                              </div>
-                              <div>
-                                <span style={{ fontSize: "11px", color: "#525252" }}>Intended School Administrator</span>
-                                <strong style={{ display: "block", fontSize: "12px" }}>
-                                  {selectedOrg.intendedOwnerName ?? selectedOrg.metadata?.intendedOwnerName ?? "Designated Administrator"}
-                                </strong>
-                              </div>
-                              <div>
-                                <span style={{ fontSize: "11px", color: "#525252" }}>Administrator Email Address</span>
-                                <strong style={{ display: "block", fontSize: "12px" }}>
-                                  {selectedOrg.intendedOwnerEmail ?? selectedOrg.ownerEmail}
-                                </strong>
-                              </div>
-                              {!selectedOrg.ownerClaimed ? (
-                                <div style={{ gridColumn: "span 2", padding: "10px 14px", background: "#f5f5f5", border: "1px solid #e5e5e5", borderRadius: "8px", fontSize: "12px", color: "#0a0a0a" }}>
-                                  ℹ <strong>Waiting for intended administrator {selectedOrg.intendedOwnerEmail ?? selectedOrg.ownerEmail} to sign in and activate ownership</strong>
-                                </div>
-                              ) : (
-                                <div style={{ gridColumn: "span 2", padding: "10px 14px", background: "#f5f5f5", border: "1px solid #e5e5e5", borderRadius: "8px", fontSize: "12px", color: "#0a0a0a" }}>
-                                  ✓ Ownership claimed by <strong>{selectedOrg.ownerEmail}</strong>{selectedOrg.ownerClaimedAt ? ` on ${formatLagosDateTime(selectedOrg.ownerClaimedAt)}` : ""}.
-                                </div>
-                              )}
-                            </div>
-
-                            {/* Block 3: Payment & Entitlement Status */}
-                            {(() => {
-                              const instEnt = state.entitlements.find((e) => e.institutionId === selectedOrg.id);
-                              const isEntActive = instEnt && instEnt.status === "active" && (!instEnt.expiresAt || Date.parse(instEnt.expiresAt) > Date.now());
-                              const isEntExpired = instEnt && (instEnt.status === "expired" || (instEnt.expiresAt && Date.parse(instEnt.expiresAt) <= Date.now()));
-                              const payments = state.teamPayments?.filter((tp) => tp.institutionId === selectedOrg.id) ?? [];
-
-                              return (
-                                <div className="admin-data-item span-2" style={{ background: "#ffffff", border: "1px solid #e5e5e5", borderRadius: "10px", padding: "14px", display: "grid", gap: "12px" }}>
-                                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", borderBottom: "1px solid #e5e5e5", paddingBottom: "8px" }}>
-                                    <strong style={{ fontSize: "13px", color: "#0a0a0a" }}>3. 💳 Payment &amp; Entitlement Status</strong>
-                                    <span className={`admin-badge ${isEntActive ? "verified" : isEntExpired ? "rejected" : "returned"}`}>
-                                      {isEntActive
-                                        ? `ACTIVE (UNTIL ${instEnt?.expiresAt?.slice(0, 10)})`
-                                        : isEntExpired
-                                        ? `EXPIRED (${instEnt?.expiresAt?.slice(0, 10)})`
-                                        : "UNPAID / INACTIVE"}
-                                    </span>
-                                  </div>
-
-                                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "10px" }}>
-                                    <div>
-                                      <span style={{ fontSize: "11px", color: "#525252" }}>Access Entitlement Plan</span>
-                                      <strong style={{ display: "block", fontSize: "12px" }}>
-                                        {instEnt?.provider ?? "Standard Institutional Team Plan"}
-                                      </strong>
-                                      <span style={{ color: "#525252", fontSize: "11px", fontStyle: "italic" }}>
-                                        Early renewal preserves remaining paid time.
-                                      </span>
-                                    </div>
-                                    <button
-                                      type="button"
-                                      className="admin-btn primary"
-                                      onClick={() => {
-                                        setPaymentModalOrg(selectedOrg);
-                                        setPaymentAmount(250000);
-                                        setPaymentReceiptRef(`REC-${selectedOrg.name.slice(0, 3).toUpperCase()}-${Date.now().toString().slice(-4)}`);
-                                        setPaymentNotes("");
-                                        setPaymentError("");
-                                      }}
-                                    >
-                                      💳 Record Team Payment / Mark as Paid
-                                    </button>
-                                  </div>
-
-                                  {/* Team Payment History Table */}
-                                  <div style={{ marginTop: "6px" }}>
-                                    <div style={{ fontSize: "11px", fontWeight: 700, color: "#0a0a0a", textTransform: "uppercase", marginBottom: "6px" }}>
-                                      Recorded Team Payments ({payments.length})
-                                    </div>
-                                    {payments.length === 0 ? (
-                                      <div style={{ fontSize: "12px", color: "#525252", padding: "8px 0" }}>
-                                        No team payments recorded for this institution yet.
-                                      </div>
-                                    ) : (
-                                      <table className="admin-table" style={{ fontSize: "11.5px" }}>
-                                        <thead>
-                                          <tr>
-                                            <th>Receipt Ref</th>
-                                            <th>Amount</th>
-                                            <th>Method</th>
-                                            <th>Received Date</th>
-                                            <th>Access Period</th>
-                                            <th>Admin</th>
-                                          </tr>
-                                        </thead>
-                                        <tbody>
-                                          {payments.map((tp) => (
-                                            <tr key={tp.id}>
-                                              <td><code>{tp.receiptReference}</code></td>
-                                              <td><strong>₦{tp.amount.toLocaleString()} {tp.currency}</strong></td>
-                                              <td style={{ textTransform: "capitalize" }}>{tp.paymentMethod.replace("_", " ")}</td>
-                                              <td>{tp.receivedDate}</td>
-                                              <td>{tp.startsAt.slice(0, 10)} to {tp.expiresAt.slice(0, 10)}</td>
-                                              <td><small>{tp.recordingAdminEmail}</small></td>
-                                            </tr>
-                                          ))}
-                                        </tbody>
-                                      </table>
-                                    )}
-                                  </div>
-                                </div>
-                              );
-                            })()}
-                          </>
-                        )}
-                      </div>
-
-                      {/* Verification Decision Action Deck */}
-                      <div className="admin-action-deck">
-                        {/* Approve */}
-                        <div className="admin-action-card approve">
-                          <h4><span>✅</span> Approve & Verify</h4>
-                          <label>
-                            Corroborated Evidence Notes:
-                            <textarea
-                              value={approveEvidence}
-                              onChange={(e) => setApproveEvidence(e.target.value)}
-                              placeholder="Enter evidence checked..."
-                            />
-                          </label>
-                          <label>
-                            Decision Reason:
-                            <input
-                              type="text"
-                              value={approveReason}
-                              onChange={(e) => setApproveReason(e.target.value)}
-                              placeholder="e.g. Meets verification criteria"
-                            />
-                          </label>
-                          <button
-                            className="admin-btn success"
-                            style={{ marginTop: "auto" }}
-                            onClick={() => handleApprove(selectedOrg)}
-                          >
-                            Approve & Verify Organization
-                          </button>
-                        </div>
-
-                        {/* Return */}
-                        <div className="admin-action-card return">
-                          <h4><span>↩</span> Return for Information</h4>
-                          <label>
-                            Information Request Reason (Mandatory):
-                            <textarea
-                              value={returnReason}
-                              onChange={(e) => setReturnReason(e.target.value)}
-                              placeholder="Explain what specific corrections are required..."
-                            />
-                          </label>
-                          <button
-                            className="admin-btn warning"
-                            style={{ marginTop: "auto" }}
-                            onClick={() => handleReturn(selectedOrg)}
-                          >
-                            Return for Clarification
-                          </button>
-                        </div>
-
-                        {/* Reject */}
-                        <div className="admin-action-card reject">
-                          <h4><span>⛔</span> Reject Application</h4>
-                          <label>
-                            Specific Rejection Reason (Mandatory):
-                            <textarea
-                              value={rejectReason}
-                              onChange={(e) => setRejectReason(e.target.value)}
-                              placeholder="State specific grounds for rejection..."
-                            />
-                          </label>
-                          <button
-                            className="admin-btn danger"
-                            style={{ marginTop: "auto" }}
-                            onClick={() => handleReject(selectedOrg)}
-                          >
-                            Reject Application
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  ) : (
-                    <div style={{ textAlign: "center", padding: "40px", color: "#525252" }}>
-                      Select an organization from the queue to view its detailed inspection card.
-                    </div>
-                  )}
-                </div>
-              </div>
+                  <section className="rd-card" aria-labelledby="admin-case-history">
+                    <h3 id="admin-case-history">History</h3>
+                    {selectedOrg.verificationHistory.length > 0 ? <ul className="rd-case-history">{selectedOrg.verificationHistory.map((record) => <li key={`${record.timestamp}-${record.decision}`}><time dateTime={record.timestamp}>{formatLagosDateTime(record.timestamp)}</time> · <strong>{record.decision}</strong> by {record.adminEmail}: {record.reason}</li>)}</ul> : <p className="rd-case-note">No decisions recorded yet.</p>}
+                    <button className="rd-link" style={{ marginTop: 14 }} onClick={() => handleTestSelfVerify(selectedOrg)}>Try owner self-verification (demo)</button>
+                  </section>
+                </article>;
+              })() : <p className="rd-case-empty">Choose a case to see its evidence.</p>}
             </div>
           )}
 

@@ -4,7 +4,7 @@ Recorded 30 September 2026; browser-local implementation status updated 1 Octobe
 
 ## 1. Pilot decision
 
-Start with small businesses and skills-training/learning centres introduced through participating schools and their students' existing workplace relationships. A director or owner may be the person who trains and supervises students. One named account can hold Business owner and Workplace supervisor permissions; the person does not need to invite themselves, create another account, appoint extra staff or configure a district hierarchy.
+Start with small businesses and skills-training/learning centres introduced through participating schools and their students' existing workplace relationships. Each sign-in account has one role. A verified owner invites a named supervisor using a separate sign-in email. A single training site works without a district hierarchy.
 
 **Student Requests is outside the pilot**, including the institution dashboard. No pilot role needs a mandatory application queue, waitlist, intake manager or separate assignment coordinator. The employer still decides whether to take a student: an authorised supervisor's authenticated **Accept and add supervisee** action records that decision. A student-generated code alone does not create an accepted placement.
 
@@ -19,13 +19,12 @@ Then ask:
 | Question | Purpose |
 | --- | --- |
 | What training do you provide? Organisation/workplace internship, skills-training/learning centre, or both | Distinguish a placement in an organisation from structured skills training. Store actual activities and course relevance; the label alone does not establish school eligibility. |
-| Do you personally supervise students? Yes / No | Yes offers the same named person an explicit supervisor and accept-and-supervise role after verification. No offers one named supervisor invitation. |
 | Where will students train? | Capture the actual training-site name, address and map reference. A single-site business uses one site without a branch-management setup screen. |
 | Who represents the business? | Capture the named person's identity, title, business contact email, personal sign-in email and evidence of authority. Director, owner or instructor is a valid title; do not force an invented HR department. |
 
 Collect the business name, website, controlled published business email and relevant training activities for the agreed pilot verification process. Personal sign-in email may be Gmail/Yahoo or an individual work address. Business-mailbox verification is an onboarding step; routine sign-in uses the named person's own email and OTP.
 
-Platform admin independently checks business identity, representative authority and the physical training site once, records evidence and grants approval. Website, domain email, Google listing, organisation size and a student referral alone cannot establish supervisor authority. A director who chooses to supervise explicitly accepts that role as part of onboarding; approval activates the scoped grants together. An invited supervisor authenticates their invited email and accepts their employer-issued grants. Neither route requires a second public Supervisor signup.
+Platform admin independently checks business identity, representative authority and the physical training site once, records evidence and grants approval. Website, domain email, Google listing, organisation size and a student referral alone cannot establish supervisor authority. An invited supervisor authenticates their separate sign-in email and accepts their employer-issued grants. The invitation activates a workplace supervisor account for the approved site.
 
 Unverified applicants can finish their application and see its status. They cannot redeem supervision codes, access student records or sign. If a legitimate business cannot meet the pilot requirements, show the missing evidence and a support/paper fallback route; do not silently mark it verified.
 
@@ -98,7 +97,7 @@ Keep a provenance/versioned snapshot for the placement. Later business-profile e
 
 ## 7. Changing centres, supervisors and permissions
 
-Changing centre begins with the school's applicable change-of-attachment rule, including the written permission described in the supplied Caritas form unless that school confirms a different current rule. This is distinct from routine workplace verification. The student chooses the new verified site and supervisor, agrees new terms and generates a fresh one-time code.
+The student follows their university’s change-of-attachment rules and obtains any required permission before arranging a new centre. This is distinct from routine workplace verification. The student chooses the new verified site and supervisor, agrees new terms and generates a fresh one-time code.
 
 Keep the existing placement in effect while a transfer code is pending; generating or cancelling a code alone does not abandon it. Acceptance commits the agreed non-overlapping end/start dates atomically. For a future transfer, the new relationship remains Scheduled and the old relationship ends on the agreed boundary. Reject a conflicting active placement; never silently move the student or reset their logbook. Preserve old work, signatures, dates, template versions and pending-review history.
 
@@ -116,7 +115,7 @@ Use a database transaction and uniqueness/concurrency controls: either acceptanc
 
 ## 9. Implementation acceptance checks
 
-1. A verified one-person centre completes onboarding as owner and supervisor with one named account, one actual site and no mandatory staff/hierarchy setup.
+1. A verified centre completes onboarding with one actual site. Its owner invites a named supervisor with a separate sign-in email and the invitation is rejected if that account has another active role.
 2. Organisation size and training type appear early; all pilot dashboards omit Student Requests. Enterprise delegation remains optional future scope.
 3. Add supervisee is the first clear supervisor action and works on a phone within the approved dashboard layout.
 4. The student sees and consents to the exact named supervisor, business/site and terms before generating a code. An ordinary Student ID or OTP cannot link them.
@@ -135,12 +134,12 @@ The approved Student, Institution and Workplace supervisor layout remains in the
 
 | Area | Browser-local implementation | Required before live use |
 | --- | --- | --- |
-| Business onboarding | Declared size/training model, one-site setup, director's explicit personal-supervision request or named supervisor invitation | Independent evidence checks of the actual business, physical site and representative; durable applications and decisions |
-| Supervisor account | One owner/director account can hold workplace-supervisor plus exact-site `sign_logbook` and `accept_and_supervise`; ordinary review-only supervisors gain no admission authority | Secure named identity/session, live email verification and server-authoritative grants/revocation |
+| Business onboarding | Declared size/training model, one-site setup, named supervisor invitation | Independent evidence checks of the actual business, physical site and representative; durable applications and decisions |
+| Supervisor account | A named workplace supervisor account can hold exact-site `sign_logbook` and `accept_and_supervise`; ordinary review-only supervisors gain no admission authority | Secure named identity/session, live email verification and server-authoritative grants/revocation |
 | Employer invitation | Personal-email-bound named invitation, seven-day expiry, revocation, scope/site/inviter rechecks and membership merge on acceptance | Actual email delivery, secure token storage and audited server activation; no public Supervisor signup |
 | Student consent | Exact business/site/supervisor/period/workdays shown before consent; one-time code, digest, expiry, cancellation, replacement and local attempt limits | School-authoritative roster/eligibility, global identity/conflict checks and server-enforced secret/rate-limit policy |
 | Add supervisee | Minimal preview; accept or decline; current fictional verification/capabilities checked; accepted link, dated assignment, code consumption and notification saved together | Database transaction, locking/unique constraints, capacity checks across all students, durable outbox and delivery retries |
 | Records and dates | Scheduled/active/ended status follows the agreed training period; saved profile snapshot feeds known logbook details; named assignment/work-date checks gate supervisor review | Tenant-isolated persistent records/private evidence and production export access; no automatic attendance or signatures |
 | Transfer | New bound consent code and declared school permission; dated boundaries and previous records retained in local state | Authoritative school permission, race-safe transfer/handover and historic review policy |
 
-Implementation is in [the supervision domain](siwes-platform/lib/supervision.ts), [account contract engine](siwes-platform/lib/account-contract.ts), [shared dashboard](siwes-platform/app/dashboard.tsx), [business management](siwes-platform/components/business-dashboard.tsx) and [auth screen](siwes-platform/app/auth-screen.tsx). The fictional Coal City director demonstrates the combined account. Browser storage is editable and does not synchronise between devices; on-screen OTPs send no email, and a fictional Verified state is not an independently verified organisation. Local atomic updates/retry tests do not prove database concurrency, durable delivery or production security. Complete the server requirements and school approval checks before live records are used.
+Implementation is in [the supervision domain](siwes-platform/lib/supervision.ts), [account contract engine](siwes-platform/lib/account-contract.ts), [shared dashboard](siwes-platform/app/dashboard.tsx), [business management](siwes-platform/components/business-dashboard.tsx) and [auth screen](siwes-platform/app/auth-screen.tsx). The fictional Coal City owner and supervisor demonstrate the separate workspaces. Browser storage is editable and does not synchronise between devices; on-screen OTPs send no email, and a fictional Verified state is not an independently verified organisation. Local atomic updates/retry tests do not prove database concurrency, durable delivery or production security. Complete the server requirements and school approval checks before live records are used.

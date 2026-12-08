@@ -1,7 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { adminClient } from "./supabase";
+import { query } from "./database";
 
 export type Role = "student" | "institution_admin" | "supervisor" | "reviewer";
+export const MEMBERSHIP_FIELDS = "id,institution_id,role,active,full_name,student_number,department,session,course,claim_status,invitation_status";
+export const ACCOUNT_ROLE_CONFLICT = "This email already has a different account role. Use a separate email for a different role.";
 
 export interface MembershipRecord {
   id: string;
@@ -20,35 +23,64 @@ export interface MembershipRecord {
 export type Caller = {
   id: string;
   email: string;
+  platformAdmin: boolean;
+  roleConflict: boolean;
+  role?: string;
   membership?: MembershipRecord;
-  memberships?: MembershipRecord[];
+  memberships: MembershipRecord[];
 };
 
-export async function caller(req: NextRequest): Promise<Caller | null> {
+export function membershipEmailPattern(email: string): string {
+  const escapedEmail = email.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return `^ *${escapedEmail} *$`;
+}
+
+export async function hasOtherMembershipRole(email: string, role: string): Promise<boolean> {
+  if (isPlatformAdmin(email)) return true;
+  const rows = await query(
+    "select 1 from public.memberships where active and email ~* $1 and role <> $2 limit 1",
+    [membershipEmailPattern(email), role],
+  );
+  return rows.length > 0;
+}
+
+export async function caller(req: NextRequest, targetInstitutionId = req.headers.get("x-institution-id")): Promise<Caller | null> {
   const token = req.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
   if (!token) return null;
-  const db = adminClient();
-  const { data: userResult, error } = await db.auth.getUser(token);
+  const { data: userResult, error } = await adminClient().auth.getUser(token);
   const user = userResult?.user;
   if (error || !user?.email) return null;
 
-  const targetInstitutionId = req.headers.get("x-institution-id");
-  const { data: memberships } = await db.from("memberships")
-    .select("id,institution_id,role,active,full_name,student_number,department,session,course,claim_status,invitation_status")
-    .eq("user_id", user.id).eq("active", true);
-
-  const activeMemberships = (memberships ?? []) as MembershipRecord[];
-  let activeMembership = activeMemberships[0];
-  if (targetInstitutionId) {
-    const found = activeMemberships.find((m) => m.institution_id === targetInstitutionId);
-    if (found) activeMembership = found;
-  }
+  const email = user.email.trim().toLowerCase();
+  const reservedForPlatformAdmin = isPlatformAdmin(email);
+  const [activeMemberships, emailRoles] = await Promise.all([
+    query<MembershipRecord>(
+      `select ${MEMBERSHIP_FIELDS} from public.memberships where user_id = $1 and active`,
+      [user.id],
+    ),
+    query<{ role: string }>("select distinct role from public.memberships where active and email ~* $1", [
+      membershipEmailPattern(email),
+    ]),
+  ]);
+  const role = activeMemberships[0]?.role ?? emailRoles[0]?.role;
+  const roleConflict = Boolean(role && (
+    reservedForPlatformAdmin
+    || activeMemberships.some((row) => row.role !== role)
+    || emailRoles.some((row) => row.role !== role)
+  ));
+  const memberships = roleConflict ? [] : activeMemberships;
+  const membership = targetInstitutionId
+    ? memberships.find((row) => row.institution_id === targetInstitutionId)
+    : memberships[0];
 
   return {
     id: user.id,
-    email: user.email.toLowerCase(),
-    membership: activeMembership ?? undefined,
-    memberships: activeMemberships,
+    email,
+    platformAdmin: reservedForPlatformAdmin && !roleConflict,
+    roleConflict,
+    role,
+    membership,
+    memberships,
   };
 }
 

@@ -4,8 +4,8 @@ import {
   type GrantScope,
   type RolePreset,
   ROLE_LABELS,
-  hasBusinessCapability,
   loadContractState,
+  roleAssignmentConflict,
 } from "./account-contract";
 
 export type AccountRole = "student" | "supervisor" | "institution" | "admin";
@@ -107,12 +107,21 @@ export const DEMO_HELPER_USERS: DemoHelperAccount[] = [
   },
   {
     email: "coal-owner@example.test",
-    label: "Director & Supervisor",
+    label: "Coal City Business Owner",
     name: "Chidinma Nwosu",
     orgName: "Coal City Digital Studio",
+    role: "business_owner",
+    roleLabel: ROLE_LABELS.business_owner,
+    description: "Manages the business and invites supervisors",
+  },
+  {
+    email: "enugu-sup@example.test",
+    label: "Coal City Supervisor",
+    name: "Enugu Supervisor",
+    orgName: "Coal City Digital Studio",
     role: "workplace_supervisor",
-    roleLabel: "Director & Supervisor",
-    description: "One named account: business settings, Add supervisee and weekly reviews",
+    roleLabel: ROLE_LABELS.workplace_supervisor,
+    description: "Accepts supervisees and reviews their work at the Enugu training site",
   },
   {
     email: "business@example.test",
@@ -143,12 +152,12 @@ export const DEMO_HELPER_USERS: DemoHelperAccount[] = [
   },
   {
     email: "kristien@example.test",
-    label: "Multi-Role User",
-    name: "Kristien Reviewer & Supervisor",
-    orgName: "Caritas Uni + Lagoon Systems",
+    label: "Department Reviewer",
+    name: "Kristien Reviewer",
+    orgName: "Caritas University",
     role: "reviewer",
-    roleLabel: "Reviewer & Workplace Supervisor",
-    description: "Holds 2 distinct memberships in 2 independent organizations",
+    roleLabel: ROLE_LABELS.reviewer,
+    description: "Reviews Caritas Computer Engineering logbooks",
   },
   {
     email: "admin@siwit.test",
@@ -175,18 +184,20 @@ export function seedAccounts(): DemoAccount[] {
     { email: "access-mgr@example.test", role: "institution", name: "Staff Access Manager", access: "manager", active: true },
     { email: "reviewer@example.test", role: "institution", name: "Academic Reviewer", access: "staff", active: true },
     { email: "district-mgr@example.test", role: "supervisor", name: "District Manager", access: "manager", branch: "Lagos District", active: true },
-    { email: "kristien@example.test", role: "supervisor", name: "Kristien Reviewer & Supervisor", access: "supervisor", branch: "Ikeja Branch", active: true },
+    { email: "kristien@example.test", role: "institution", name: "Kristien Reviewer", access: "staff", active: true },
     { email: "admin@siwit.test", role: "admin", name: "Platform Admin", access: "owner", active: true },
   ];
 }
 
 export function findAccount(accounts: DemoAccount[], email: string) {
-  return accounts.find((account) => account.email === emailOf(email) && account.active);
+  return accounts.find((account) => emailOf(account.email) === emailOf(email) && account.active);
 }
 
 export function inviteAccount(accounts: DemoAccount[], input: Omit<DemoAccount, "active">): DemoAccount[] {
   const account = { ...input, email: emailOf(input.email), active: true };
-  return [...accounts.filter((item) => item.email !== account.email), account];
+  const existing = findAccount(accounts, account.email);
+  if (existing && (existing.role !== account.role || existing.access !== account.access)) return accounts;
+  return [...accounts.filter((item) => emailOf(item.email) !== account.email), account];
 }
 
 export function revokeAccount(accounts: DemoAccount[], email: string): DemoAccount[] {
@@ -370,18 +381,10 @@ export function getUserMemberships(email: string, customState?: AccountContractS
   for (const mem of activeMemberships) {
     const org = state.organizations.find((o) => o.id === mem.organizationId);
     const orgName = org?.name ?? mem.organizationId;
-    const isOwner = org ? emailOf(org.ownerEmail) === normEmail : false;
-    const personalSupervisionSite = org?.type === "business" ? org.units.find((site) =>
-      hasBusinessCapability(state, normEmail, org.id, "sign_logbook", site.id) &&
-      hasBusinessCapability(state, normEmail, org.id, "accept_and_supervise", site.id)
-    ) : undefined;
-
-    // Primary role
-    const primaryRole: RolePreset = isOwner
-      ? org?.type === "business"
-        ? "business_owner"
-        : "institution_owner"
-      : mem.roles[0] ?? (org?.type === "business" ? "operations_staff" : "reviewer");
+    const primaryRole = mem.roles[0];
+    if (!primaryRole || roleAssignmentConflict(state, normEmail, primaryRole)) return [];
+    const isOwner = !!org && emailOf(org.ownerEmail) === normEmail &&
+      primaryRole === (org.type === "business" ? "business_owner" : "institution_owner");
 
     // Access tier mapping
     let access: AccountAccess = "staff";
@@ -433,12 +436,12 @@ export function getUserMemberships(email: string, customState?: AccountContractS
       organizationType: org?.type ?? mem.organizationType ?? "business",
       verificationStatus: org?.verificationStatus ?? "verified",
       role: primaryRole,
-      roleLabel: isOwner && personalSupervisionSite ? "Director & Supervisor" : ROLE_LABELS[primaryRole] ?? primaryRole,
+      roleLabel: ROLE_LABELS[primaryRole],
       access,
       scopeSummary,
-      scope: personalSupervisionSite ? { businessId: org?.id, unitId: personalSupervisionSite.id, branchId: personalSupervisionSite.id } : mem.grants[0]?.scope ?? {},
+      scope: mem.grants[0]?.scope ?? {},
       branchName,
-      route: isOwner && personalSupervisionSite ? "/workplace?view=supervisor" : routeFor(primaryRole),
+      route: routeFor(primaryRole),
       isOwner,
     });
   }
@@ -488,10 +491,10 @@ export function createSessionFromMembership(membership: ResolvedMembership, emai
   const dashboardRole =
     membership.role === "student"
       ? "student"
-      : membership.organizationType === "institution"
-      ? "institution"
       : membership.role === "platform_admin"
       ? "admin"
+      : membership.organizationType === "institution"
+      ? "institution"
       : "supervisor";
 
   return {
@@ -522,15 +525,18 @@ export function saveSession(session: DemoSession): void {
 }
 
 export function loadSession(): DemoSession | null {
+  let session = inMemorySession;
   if (typeof localStorage !== "undefined") {
     try {
       const raw = localStorage.getItem(STORAGE_KEY_SESSION);
-      if (raw) return JSON.parse(raw) as DemoSession;
+      if (raw) session = JSON.parse(raw) as DemoSession;
     } catch {
       /* fall back to inMemorySession */
     }
   }
-  return inMemorySession;
+  if (!session || typeof session.email !== "string") return null;
+  const membership = getUserMemberships(session.email).find((item) => item.organizationId === session.orgId && item.role === session.role);
+  return membership ? { ...createSessionFromMembership(membership, session.email), signedInAt: session.signedInAt } : null;
 }
 
 export function clearSession(): void {

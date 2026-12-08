@@ -3,8 +3,8 @@ import "./globals.css";
 import "./platform-brand.css";
 
 export const metadata: Metadata = {
-  title: "SIWIT app | Industrial training, clearly recorded",
-  description: "Find a course-related training center, keep a daily logbook, and share your industrial training progress.",
+  title: "SIWIT app | SIWES management for Nigerian universities",
+  description: "Track SIWES logbooks, workplace supervisor sign-offs, and student readiness for final submission.",
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {

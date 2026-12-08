@@ -12,26 +12,26 @@ import { buildReviewTemplatePayload, sendReviewTemplate, whatsAppConfigFromEnv }
 const ACCEPTED_AT = new Date("2026-10-01T09:00:00Z");
 const SAT = new Date("2026-01-10T09:00:00Z");
 const STUDENT = "amara@example.test";
-const DIRECTOR = "coal-owner@example.test";
+const SUPERVISOR = "enugu-sup@example.test";
 const SIGNATURE = "data:image/png;base64,aGVsbG8=";
-const TERMS: SupervisionTerms = { businessId: "coal-city", siteId: "branch-enugu", supervisorEmail: DIRECTOR, periodStart: "2026-01-05", periodEnd: "2026-03-31", scheduledDays: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"], consent: true };
+const TERMS: SupervisionTerms = { businessId: "coal-city", siteId: "branch-enugu", supervisorEmail: SUPERVISOR, periodStart: "2026-01-05", periodEnd: "2026-03-31", scheduledDays: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"], consent: true };
 const days = (ms: number) => new Date(SAT.getTime() + ms * 24 * 3600 * 1000);
 type S = DemoState & ReviewLinkState;
 
 async function weekReady() {
   const contract = initialAccountContractState();
   const issued = await createSupervisionCode(initialDemoState(), contract, STUDENT, TERMS, ACCEPTED_AT);
-  let state = acceptSupervisionCode(issued.state, contract, DIRECTOR, await hashSupervisionCode(issued.code!), ACCEPTED_AT).state;
+  let state = acceptSupervisionCode(issued.state, contract, SUPERVISOR, await hashSupervisionCode(issued.code!), ACCEPTED_AT).state;
   for (const [date, summary] of [["2026-01-05", "Set up the office network switch"], ["2026-01-06", "Terminated Cat6 cables"]]) {
     state = reduceDemo(state, { type: "SAVE_ENTRY", date, summary, skills: "Networking" });
     state = reduceDemo(state, { type: "SUBMIT_ENTRY", date });
   }
-  state = saveSupervisorContact(state, { email: DIRECTOR, name: "Chidinma Nwosu", phone: "0803 123 4567" }).state;
+  state = saveSupervisorContact(state, { email: SUPERVISOR, name: "Enugu Supervisor", phone: "0803 123 4567" }).state;
   return { state, contract };
 }
 async function linked() {
   const ready = await weekReady();
-  const digest = await issueWeeklyDigest(ready.state, ready.contract, DIRECTOR, SAT);
+  const digest = await issueWeeklyDigest(ready.state, ready.contract, SUPERVISOR, SAT);
   expect(digest.ok).toBe(true);
   return { ...ready, state: digest.state, token: digest.token!, digest };
 }
@@ -48,7 +48,7 @@ describe("supervisor weekly review by WhatsApp link", () => {
     expect(normalizeNigerianPhone("+234 (0)803") ).toBe("");
     expect(normalizeNigerianPhone("2349051234567")).toBe("+2349051234567");
     expect(normalizeNigerianPhone("+447700900123")).toBe("");
-    expect(saveSupervisorContact(initialDemoState(), { email: DIRECTOR, name: "C", phone: "12345" }).ok).toBe(false);
+    expect(saveSupervisorContact(initialDemoState(), { email: SUPERVISOR, name: "C", phone: "12345" }).ok).toBe(false);
   });
 
   it("sends one message per supervisor, stores only the token digest and supersedes older links", async () => {
@@ -59,14 +59,14 @@ describe("supervisor weekly review by WhatsApp link", () => {
     expect(JSON.stringify(s.reviewLinks)).not.toContain(token);
     expect(digest.message!.body).toContain("Amara Okafor");
     expect(digest.message!.body).not.toContain("Cat6");
-    const again = await issueWeeklyDigest(state, contract, DIRECTOR, days(1));
+    const again = await issueWeeklyDigest(state, contract, SUPERVISOR, days(1));
     expect((again.state as S).reviewLinks!.map((link) => link.status)).toEqual(["open", "superseded"]);
     expect((await openReviewLink(again.state, contract, token, days(1))).ok).toBe(false);
   });
 
   it("does not list weeks for someone who is not the student's authorised supervisor", async () => {
     const { state, contract } = await weekReady();
-    expect(pendingReviewWeeks(state, contract, DIRECTOR, "2026-01-10")).toHaveLength(1);
+    expect(pendingReviewWeeks(state, contract, SUPERVISOR, "2026-01-10")).toHaveLength(1);
     expect(pendingReviewWeeks(state, contract, "supervisor@example.test", "2026-01-10")).toHaveLength(0);
     expect(pendingReviewWeeks(state, contract, STUDENT, "2026-01-10")).toHaveLength(0);
   });
@@ -86,12 +86,12 @@ describe("supervisor weekly review by WhatsApp link", () => {
     const result = await approveWeekByLink(state, contract, token, { weekKey: view.weeks[0].key, remark: "Good progress this week.", signature: SIGNATURE, rememberSignature: true, absentDates: ["2026-01-06"] }, days(1));
     expect(result.ok).toBe(true);
     const next = result.state as S;
-    expect(next.weeklyReviews[0]).toMatchObject({ weekStart: "2026-01-05", status: "approved", feedback: "Good progress this week.", supervisorName: "Chidinma Nwosu", signature: SIGNATURE, reviewedAt: "2026-01-11" });
+    expect(next.weeklyReviews[0]).toMatchObject({ weekStart: "2026-01-05", status: "approved", feedback: "Good progress this week.", supervisorName: "Enugu Supervisor", signature: SIGNATURE, reviewedAt: "2026-01-11" });
     expect(next.entries.every((entry) => entry.status === "approved")).toBe(true);
     expect(next.checkIns.find((check) => check.date === "2026-01-05")?.status).toBe("confirmed");
     expect(next.checkIns.find((check) => check.date === "2026-01-06")?.status).toBe("disputed");
     expect(next.reviewLinks![0].status).toBe("closed");
-    expect(supervisorContact(next, DIRECTOR)?.savedSignature).toBe(SIGNATURE);
+    expect(supervisorContact(next, SUPERVISOR)?.savedSignature).toBe(SIGNATURE);
     expect((await openReviewLink(next, contract, token, days(1))).ok).toBe(false);
     expect((await approveWeekByLink(next, contract, token, { weekKey: view.weeks[0].key, remark: "Again", signature: SIGNATURE }, days(1))).ok).toBe(false);
   });
@@ -108,7 +108,7 @@ describe("supervisor weekly review by WhatsApp link", () => {
   it("re-checks authority at the moment of approval", async () => {
     const { state, contract, token } = await linked();
     const key = (await openReviewLink(state, contract, token, days(1))).view!.weeks[0].key;
-    const removed = { ...contract, memberships: contract.memberships.map((member) => member.userEmail === DIRECTOR ? { ...member, active: false } : member) };
+    const removed = { ...contract, memberships: contract.memberships.map((member) => member.userEmail === SUPERVISOR ? { ...member, active: false } : member) };
     expect((await approveWeekByLink(state, removed, token, { weekKey: key, remark: "Good progress", signature: SIGNATURE }, days(1))).ok).toBe(false);
   });
 
@@ -120,18 +120,18 @@ describe("supervisor weekly review by WhatsApp link", () => {
     expect(returned.ok).toBe(true);
     expect(returned.state.entries.every((entry) => entry.status === "needs_changes" && entry.feedback === "Describe the tools you used on Tuesday.")).toBe(true);
     expect(returned.state.weeklyReviews).toHaveLength(0);
-    expect(pendingReviewWeeks(returned.state, contract, DIRECTOR, "2026-01-12")).toHaveLength(0);
+    expect(pendingReviewWeeks(returned.state, contract, SUPERVISOR, "2026-01-12")).toHaveLength(0);
     let fixed = reduceDemo(returned.state, { type: "SAVE_ENTRY", date: "2026-01-06", summary: "Terminated Cat6 cables with a crimping tool", skills: "Crimping" });
     fixed = reduceDemo(fixed, { type: "SUBMIT_ENTRY", date: "2026-01-06" });
     fixed = reduceDemo(fixed, { type: "SAVE_ENTRY", date: "2026-01-05", summary: "Set up the office network switch", skills: "Networking" });
     fixed = reduceDemo(fixed, { type: "SUBMIT_ENTRY", date: "2026-01-05" });
-    expect(pendingReviewWeeks(fixed, contract, DIRECTOR, "2026-01-12")).toHaveLength(1);
+    expect(pendingReviewWeeks(fixed, contract, SUPERVISOR, "2026-01-12")).toHaveLength(1);
   });
 
   it("blocks approval while the student has a draft in the week", async () => {
     const ready = await weekReady();
     const withDraft = reduceDemo(ready.state, { type: "SAVE_ENTRY", date: "2026-01-07", summary: "Unfinished note", skills: "" });
-    const digest = await issueWeeklyDigest(withDraft, ready.contract, DIRECTOR, SAT);
+    const digest = await issueWeeklyDigest(withDraft, ready.contract, SUPERVISOR, SAT);
     const view = (await openReviewLink(digest.state, ready.contract, digest.token!, days(1))).view!;
     expect(view.weeks[0].ready).toBe(false);
     expect((await approveWeekByLink(digest.state, ready.contract, digest.token!, { weekKey: view.weeks[0].key, remark: "Good progress", signature: SIGNATURE }, days(1))).ok).toBe(false);
@@ -157,7 +157,7 @@ describe("supervisor weekly review by WhatsApp link", () => {
 
   it("lets the student nudge once per 24 hours and shows who they are waiting on", async () => {
     const { state, contract } = await weekReady();
-    expect(waitingOn(state, SAT)).toMatchObject({ supervisorEmail: DIRECTOR, supervisorName: "Chidinma Nwosu", weekStart: "2026-01-05", weeks: 1 });
+    expect(waitingOn(state, SAT)).toMatchObject({ supervisorEmail: SUPERVISOR, supervisorName: "Enugu Supervisor", weekStart: "2026-01-05", weeks: 1 });
     expect((await nudgeSupervisor(state, contract, "someone@example.test", SAT)).ok).toBe(false);
     const nudged = await nudgeSupervisor(state, contract, STUDENT, SAT);
     expect(nudged.ok).toBe(true);

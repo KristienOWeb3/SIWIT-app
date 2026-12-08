@@ -110,8 +110,8 @@
 /* Queue Grid */
 .admin-queue-grid {
   display: grid;
-  grid-template-columns: 360px minmax(0, 1fr);
-  gap: 24px;
+  grid-template-columns: minmax(200px, .46fr) minmax(0, 1fr);
+  gap: 20px;
   align-items: start;
 }
 
@@ -188,7 +188,7 @@
 .admin-entity-card-top {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  flex-wrap: wrap;
   gap: 8px;
 }
 
@@ -207,7 +207,7 @@
 .admin-inspect-container {
   display: flex;
   flex-direction: column;
-  gap: 22px;
+  gap: 14px;
 }
 
 .admin-inspect-header {
@@ -238,7 +238,7 @@
 .admin-data-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
+  gap: 8px;
 }
 
 .admin-data-item {
@@ -289,9 +289,7 @@
 /* Action Boxes */
 .admin-action-deck {
   display: grid;
-  grid-template-columns: 1.2fr 1fr 1fr;
-  gap: 16px;
-  margin-top: 6px;
+  gap: 8px;
 }
 
 .admin-action-card {
@@ -607,12 +605,6 @@
 
 /* Responsive */
 @media (max-width: 1100px) {
-  .admin-queue-grid {
-    grid-template-columns: 1fr;
-  }
-  .admin-action-deck {
-    grid-template-columns: 1fr;
-  }
   .admin-support-grid {
     grid-template-columns: 1fr;
   }
@@ -629,7 +621,6 @@
 .management-shell .admin-panel:first-of-type { background: #f5f5f5; }
 .management-shell .admin-panel-head { flex-wrap: wrap; border-bottom-color: #e5e5e5; }
 .management-shell .admin-panel-head h2 { font-size: clamp(22px, 2.4vw, 34px); line-height: 1.12; letter-spacing: -.04em; margin: 10px 0 12px; }
-.management-shell .admin-queue-grid { grid-template-columns: minmax(210px,.65fr) minmax(0,1.35fr); gap: 20px; }
 .management-shell .admin-queue-sidebar { border-color: #e5e5e5; border-radius: 22px; background: #f5f5f5; }
 .management-shell .admin-inspect-container { min-width: 0; }
 .management-shell .admin-inspect-header { flex-wrap: wrap; }
@@ -639,7 +630,6 @@
 .management-shell .admin-entity-card { border-color: #e5e5e5; border-radius: 18px; background: #ffffff; }
 .management-shell .admin-entity-card.selected { background: #f5f5f5; border-color: #616161; }
 .management-shell .admin-entity-card small { overflow-wrap: anywhere; }
-.management-shell .admin-action-deck { grid-template-columns: minmax(0,1fr); }
 .management-shell .admin-action-card { border-radius: 18px; }
 .management-shell .admin-btn { min-height: 42px; border-radius: 24px; padding: 10px 17px; white-space: normal; }
 .management-shell .admin-btn.primary { background: #0a0a0a; color: #ffffff; border-color: #0a0a0a; }
@@ -656,13 +646,69 @@
 .management-shell .admin-support-grid { gap: 20px; }
 .management-shell .admin-banner button { min-height: 44px; min-width: 44px; }
 .management-shell .admin-modal { background: #ffffff; border-radius: 24px; max-height: calc(100dvh - 40px); overflow-y: auto; }
-@media (max-width:1100px) {
-  .management-shell .admin-queue-grid { grid-template-columns: minmax(0,1fr); }
-}
 @media (max-width:700px) {
   .management-shell .admin-panel { padding: 22px; border-radius: 22px; }
   .management-shell .admin-data-grid { grid-template-columns: minmax(0,1fr); }
   .management-shell .admin-data-item.span-2 { grid-column: auto; }
   .management-shell .admin-search-bar { flex-direction: column; }
   .management-shell .admin-search-bar > * { width: 100%; }
+}
+
+.admin-queue-sidebar .admin-panel-head {
+  margin: 0;
+  padding: 0;
+  border-width: 0;
+}
+
+.admin-queue-sidebar .admin-panel-head h2,
+.admin-queue-sidebar .admin-boundary-box {
+  margin: 0;
+}
+
+.admin-case-status {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+
+.admin-inspect-header .admin-case-status {
+  margin-bottom: 6px;
+}
+
+.management-shell .admin-case-section {
+  padding: 18px;
+  margin: 0;
+}
+
+.admin-case-section h4 {
+  margin: 0 0 12px;
+}
+
+.admin-case-section p,
+.admin-case-history {
+  margin: 0;
+}
+
+.admin-case-history {
+  display: grid;
+  gap: 8px;
+  padding: 0;
+  list-style: none;
+}
+
+.admin-case-payments {
+  min-width: 0;
+  overflow-x: auto;
+}
+
+.admin-case-alternative .admin-btn,
+.admin-case-section .approve .admin-btn {
+  width: 100%;
+}
+
+@media (max-width: 900px) {
+  .admin-queue-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

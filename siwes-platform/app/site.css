@@ -105,3 +105,54 @@
 .site-button-light:hover{background:var(--paper-dim);border-color:var(--paper-dim)}
 .site-footer{color:var(--subtle)}
 .site-page a:focus-visible{outline:3px solid var(--focus);outline-offset:3px}
+
+/* Landing page layout (redesign): hero with a live-looking progress card, five steps,
+   audience split, pilot, sample workspaces and questions. Layout only; colours use the
+   existing tokens and fonts are inherited. */
+.landing-header-actions{display:flex;gap:10px;align-items:center}
+.siwit-landing .site-hero{align-items:center}
+.siwit-landing .landing-preview{grid-template-columns:1fr;padding:clamp(24px,5vw,80px)}
+.landing-preview article{background:var(--paper);border:1px solid var(--line);border-radius:16px;padding:24px;min-height:0}
+.landing-preview-header{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.landing-preview-header h2{margin:6px 0 0}
+.landing-preview-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:18px 0}
+.landing-preview-metrics div{border:1px solid var(--line);border-radius:12px;padding:14px;display:flex;flex-direction:column-reverse;justify-content:flex-end;gap:4px;margin:0}
+.landing-preview-metrics div:last-child{border-color:var(--red);background:var(--red-wash)}
+.landing-preview-metrics dd{margin:0;font-size:30px;font-weight:900;line-height:1}
+.landing-preview-metrics dt{font-size:12px;color:var(--muted)}
+.landing-preview-students{list-style:none;margin:0;padding:0}
+.landing-preview-students li{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-top:1px solid var(--line);font-size:13px}
+.landing-preview-students li span:first-child{font-weight:700}
+.landing-preview-students li span:last-child{color:var(--muted);text-align:right}
+.landing-workflow .site-steps{grid-template-columns:repeat(5,minmax(0,1fr));padding:0;margin:0 0 56px;list-style:none;gap:14px}
+.landing-workflow .site-steps li{list-style:none;display:flex}
+.landing-workflow .site-steps article{border:1px solid var(--line);border-radius:14px;padding:20px;width:100%}
+.landing-workflow .site-steps article>span{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:var(--ink);color:var(--on-ink);font-size:12px}
+.landing-workflow .site-steps h3{margin:18px 0 8px}
+.siwit-landing .landing-audiences{grid-template-columns:repeat(2,minmax(0,1fr))}
+.landing-audiences article{border-radius:16px;background:var(--paper)}
+.landing-audiences ul{margin:16px 0 22px;padding-left:18px;color:var(--muted);font-size:14px;line-height:1.8}
+.landing-pilot{padding-top:0}
+.landing-pilot .site-closer{border-radius:18px;flex-wrap:wrap}
+.landing-pilot .site-closer p{color:var(--on-ink-muted);max-width:560px;line-height:1.6}
+.landing-pilot .site-note{background:var(--paper);color:var(--ink);border-radius:14px;padding:24px;max-width:380px;display:flex;flex-direction:column;gap:10px;align-items:flex-start}
+.landing-pilot .site-note p{color:var(--muted);margin:0}
+.siwit-landing #sample-workspaces .site-audience-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+.siwit-landing #sample-workspaces .site-audience-grid article{min-height:0;border-radius:14px}
+.siwit-landing #sample-workspaces h3{margin:0 0 8px}
+.siwit-landing #sample-workspaces h3 a{border:0;font-size:inherit;padding:0;text-decoration:underline;text-underline-offset:4px}
+.landing-access dl{margin:0;display:grid;gap:6px}
+.landing-access dt{margin-top:16px;font-size:15px}
+.landing-access dd{margin:0;color:var(--muted);line-height:1.6;font-size:14px}
+.landing-footer-copy{display:flex;gap:16px;align-items:center}
+@media(max-width:1100px){.landing-workflow .site-steps{grid-template-columns:repeat(3,minmax(0,1fr))}.siwit-landing #sample-workspaces .site-audience-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:900px){.siwit-landing .site-hero{grid-template-columns:1fr}.siwit-landing .landing-audiences{grid-template-columns:1fr}.landing-workflow .site-steps{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.landing-workflow .site-steps,.siwit-landing #sample-workspaces .site-audience-grid{grid-template-columns:1fr}.landing-header-actions .site-header-action{display:none}.landing-preview-metrics dd{font-size:24px}}
+
+/* Landing hero, as in the redesign: copy on the left, the sample progress card on the right. */
+@media (min-width: 1000px) {
+  .siwit-landing .site-hero { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(380px, .9fr); gap: clamp(32px, 4vw, 64px); align-items: center; max-width: 1360px; margin: 0 auto; padding: 72px clamp(24px, 4vw, 64px) 80px; }
+  .siwit-landing .site-hero-copy { margin: 0; }
+  .siwit-landing .site-hero h1 { font-size: clamp(44px, 4.6vw, 68px); }
+  .siwit-landing .site-hero .landing-preview { padding: 0; margin: 0; }
+}

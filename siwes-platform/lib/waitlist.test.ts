@@ -11,8 +11,8 @@ import {
   type WaitlistInput,
 } from "./waitlist";
 
-vi.mock("./supabase", () => ({ adminClient: vi.fn(), publicClient: vi.fn() }));
-import { adminClient } from "./supabase";
+vi.mock("./database", () => ({ databaseConfigured: vi.fn(), query: vi.fn(), maybeOne: vi.fn() }));
+import { databaseConfigured, query } from "./database";
 import { POST, GET, PATCH } from "../app/api/waitlist/route";
 
 const contact = { name: "Ada Okafor", role: "SIWES coordinator", email: "ada.okafor@caritasuni.edu.ng", phone: "0803 123 4567" };
@@ -145,37 +145,40 @@ function post(body: unknown) {
 }
 
 describe("/api/waitlist", () => {
-  const env = { ...process.env };
-  const insert = vi.fn();
+  const insert = vi.mocked(query);
 
   beforeEach(() => {
-    process.env.NEXT_PUBLIC_SUPABASE_URL = "https://example.supabase.co";
-    process.env.SUPABASE_SECRET_KEY = "test-secret";
+    vi.mocked(databaseConfigured).mockReturnValue(true);
     insert.mockReset();
-    vi.mocked(adminClient).mockReturnValue({
-      from: vi.fn(() => ({ insert })),
-      auth: { getUser: vi.fn().mockResolvedValue({ data: { user: null }, error: null }) },
-    } as never);
   });
-  afterEach(() => { process.env = { ...env }; });
+  afterEach(() => { vi.restoreAllMocks(); });
 
   it("saves one row for a school", async () => {
-    insert.mockResolvedValue({ error: null });
+    insert.mockResolvedValue([{ id: "saved" }]);
     const res = await POST(post(input()));
     expect(res.status).toBe(201);
     expect(await res.json()).toMatchObject({ ok: true, entries: 1, alreadyListed: 0 });
-    expect(insert).toHaveBeenCalledWith(expect.objectContaining({
-      kind: "school", organisation_name: "Caritas University", contact_phone: "+2348031234567",
-      official_email_domain: true, status: "pending",
-    }));
+    const [statement, values] = insert.mock.calls[0];
+    expect(statement).toContain("insert into public.waitlist_applications");
+    expect(JSON.parse(String(values?.[0]))).toEqual([
+      expect.objectContaining({
+        kind: "school", organisation_name: "Caritas University", contact_phone: "+2348031234567",
+        official_email_domain: true, status: "pending",
+      }),
+    ]);
   });
 
-  it("saves two rows for 'both' and reports repeats", async () => {
-    insert.mockResolvedValueOnce({ error: null }).mockResolvedValueOnce({ error: { code: "23505" } });
+  it("inserts both entries in one statement and reports a duplicate", async () => {
+    insert.mockResolvedValue([{ id: "new" }]);
     const res = await POST(post(input({ choice: "both" })));
     expect(res.status).toBe(201);
     expect(await res.json()).toMatchObject({ entries: 1, alreadyListed: 1 });
-    expect(insert).toHaveBeenCalledTimes(2);
+    expect(insert).toHaveBeenCalledTimes(1);
+    const [statement, values] = insert.mock.calls[0];
+    expect(statement).toContain("on conflict (kind, lower(organisation_name), contact_email) do nothing");
+    const [first, second] = JSON.parse(String(values?.[0]));
+    expect([first.kind, second.kind]).toEqual(["school", "business"]);
+    expect(first.submission_id).toBe(second.submission_id);
   });
 
   it("returns field errors without touching the database", async () => {
@@ -191,15 +194,15 @@ describe("/api/waitlist", () => {
     expect(insert).not.toHaveBeenCalled();
   });
 
-  it("tells the page to use demo storage when Supabase is not configured", async () => {
-    delete process.env.SUPABASE_SECRET_KEY;
+  it("tells the page to use demo storage when the database is not configured", async () => {
+    vi.mocked(databaseConfigured).mockReturnValue(false);
     const res = await POST(post(input()));
     expect(res.status).toBe(503);
     expect((await res.json()).demo).toBe(true);
   });
 
   it("returns 500 on unexpected database errors", async () => {
-    insert.mockResolvedValue({ error: { code: "42P01", message: "missing table" } });
+    insert.mockRejectedValue({ code: "42P01", message: "missing table" });
     vi.spyOn(console, "error").mockImplementation(() => {});
     expect((await POST(post(input()))).status).toBe(500);
   });

@@ -1,16 +1,19 @@
 "use client";
 
 import Link from "next/link";
-import { useState, type ReactNode } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import "./management-shell.css";
+import "@/app/redesign-layout.css";
 
-export type ManagementNavItem = { id: string; label: string; icon: string; shortLabel?: string };
+export type ManagementNavItem = { id: string; label: string; icon: string; shortLabel?: string; group?: string };
 
 function Icon({ name }: { name: string }) {
   return <img className="icon" src={`/icons/${name}.svg`} alt="" width={21} height={21} />;
 }
 
-export default function ManagementShell({ context, name, role, initials, items, activeId, onNavigate, intro, actions, children }: {
+/** Business and admin workspace shell: dark side rail with the organisation card,
+ *  text navigation and the account at the foot; page title across the top. */
+export default function ManagementShell({ context, name, role, initials, items, activeId, onNavigate, org, sideExtra, headerAction, actions, children }: {
   context: string;
   name: string;
   role: string;
@@ -18,16 +21,21 @@ export default function ManagementShell({ context, name, role, initials, items, 
   items: ManagementNavItem[];
   activeId: string;
   onNavigate: (id: string) => void;
-  intro: string;
+  /** Kept for callers; the redesigned header has no intro line. */
+  intro?: string;
+  /** Organisation card at the top of the side rail. */
+  org?: { name: string; lines: string[] };
+  /** Extra block under the navigation, such as the Advanced box. */
+  sideExtra?: ReactNode;
+  headerAction?: ReactNode;
+  /** Demo-only controls, shown quietly at the foot of the page. */
   actions?: ReactNode;
   children: ReactNode;
 }) {
-  const [collapsed, setCollapsed] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const activeItem = items.find((item) => item.id === activeId) ?? items[0];
-  const primaryItems = items.slice(0, 3);
-  const moreItems = items.slice(3);
-  const date = new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Lagos", day: "numeric", month: "short", year: "numeric" }).format(new Date());
+  const tabs = items.length > 4 ? items.slice(0, 3) : items;
+  const hasMore = items.length > 4;
 
   function toggleMenu() {
     setMenuOpen(!menuOpen);
@@ -40,36 +48,32 @@ export default function ManagementShell({ context, name, role, initials, items, 
     window.scrollTo({ top: 0, behavior: "instant" });
   }
 
-  return <div className={`app-shell management-shell ${collapsed ? "is-collapsed" : ""} ${menuOpen ? "is-menu" : ""}`}>
-    <aside className="sidebar">
-      <div className="sidebar-header">
-        <button className="identity" onClick={() => go(items[0].id)} title={name}>
-          <span className="avatar">{initials}</span>
-          <span className="identity-copy"><strong>{name}</strong><small>{role}</small></span>
-        </button>
-        <button className="collapse" onClick={() => setCollapsed(!collapsed)} aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"} title={collapsed ? "Expand sidebar" : "Collapse sidebar"}>
-          <svg className="sidebar-arrow" aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none"><path d="m12.5 4.5-5 5.5 5 5.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
-        </button>
-      </div>
-      <nav className="side-nav" aria-label={`${role} navigation`}>
-        {items.map((item) => <button key={item.id} className={!menuOpen && activeId === item.id ? "selected" : ""} onClick={() => go(item.id)} title={item.label} aria-current={!menuOpen && activeId === item.id ? "page" : undefined}><Icon name={item.icon} /><span>{item.label}</span></button>)}
+  const selected = (id: string) => !menuOpen && activeId === id;
+
+  return <div className={`app-shell management-shell rd-shell rd-mshell ${menuOpen ? "is-menu" : ""}`}>
+    <aside className="rd-side no-print" aria-label={`${role} menu`}>
+      <Link href="/" className="rd-brand"><span className="rd-brand-mark" aria-hidden="true">S</span>SIWIT</Link>
+      <div className="rd-org"><strong>{org?.name ?? name}</strong>{(org?.lines ?? [role]).map((line) => <small key={line}>{line}</small>)}</div>
+      <nav className="rd-side-nav" aria-label={`${role} navigation`}>
+        {items.map((item, index) => <Fragment key={item.id}>{item.group && item.group !== items[index - 1]?.group && <span className="rd-nav-label">{item.group}</span>}<button className={selected(item.id) ? "selected" : ""} aria-current={selected(item.id) ? "page" : undefined} onClick={() => go(item.id)}>{item.label}</button></Fragment>)}
       </nav>
-      <div className="side-bottom">
-        <div className="management-site-links"><Link href="/"><Icon name="house" /><span>Public portal</span></Link><Link href="/sign-in"><Icon name="user" /><span>Sign out</span></Link></div>
-        <div className="role-links" aria-label="Switch demo dashboard"><small>VIEW DEMO AS</small><Link href="/student">Student</Link><Link href="/workplace">Workplace</Link><Link href="/institution">Institution</Link><Link href="/business">Business</Link><Link href="/admin">Admin</Link></div>
+      {sideExtra}
+      <div className="rd-side-foot">
+        <details className="rd-demo"><summary>View demo as</summary><div><Link href="/student">Student</Link><Link href="/workplace">Workplace</Link><Link href="/institution">Institution</Link><Link href="/business">Business</Link><Link href="/admin">Admin</Link><Link href="/sign-in">Sign out</Link></div></details>
+        <div className="rd-account"><span className="avatar">{initials}</span><span><strong>{name}</strong><small>{role}</small></span></div>
       </div>
     </aside>
     <main className="workspace"><div className="workspace-inner">
-      <div className="page-title">
-        <div className="page-heading"><span className="page-context">{context}</span><div className="title-main"><button className="mobile-trigger" onClick={toggleMenu} aria-label={menuOpen ? "Close menu" : "Open menu"} aria-expanded={menuOpen}>{menuOpen ? <span aria-hidden="true">×</span> : <span className="menu-lines" aria-hidden="true"><span /><span /><span /></span>}</button><h1>{menuOpen ? "MENU" : activeItem.label.toUpperCase()}</h1></div><p>{intro}</p></div>
-        <div className="page-controls"><time>{date}</time></div>
-      </div>
-      {menuOpen ? <div className="mobile-menu-page"><p>More pages in your {role.toLowerCase()} dashboard.</p><nav aria-label="More dashboard pages">{items.map((item) => <button key={item.id} onClick={() => go(item.id)}><Icon name={item.icon} /><span>{item.label}</span></button>)}</nav>{actions && <div className="management-menu-actions" onClick={(event) => { if (event.target instanceof Element && event.target.closest("button")) setMenuOpen(false); }}>{actions}</div>}<div className="management-menu-links"><Link href="/workplace">Workplace supervisor</Link><Link href="/">Public portal</Link><Link href="/sign-in">Sign out</Link></div></div> : <div className="management-content">{actions && <div className="management-actions">{actions}</div>}{children}</div>}
-      <footer className="workspace-footer">SIWIT app · Fictional presentation data saved in this browser</footer>
+      <header className="rd-topbar">
+        <button className="mobile-trigger rd-menu-btn" onClick={toggleMenu} aria-label={menuOpen ? "Close menu" : "Open menu"} aria-expanded={menuOpen}>{menuOpen ? <span aria-hidden="true">×</span> : <span className="menu-lines" aria-hidden="true"><span /><span /><span /></span>}</button>
+        <div className="rd-topbar-copy"><span className="rd-topbar-context">{context}</span><h1>{menuOpen ? "Menu" : activeItem.label.replace(/ · \d+$/, "")}</h1></div>
+        {headerAction && <div className="rd-topbar-actions">{headerAction}</div>}
+      </header>
+      {menuOpen ? <div className="mobile-menu-page"><nav aria-label="All dashboard pages">{items.map((item) => <button key={item.id} onClick={() => go(item.id)}><Icon name={item.icon} /><span>{item.label}</span></button>)}</nav>{sideExtra && <div className="rd-menu-extra">{sideExtra}</div>}<div className="management-menu-links"><Link href="/">Public site</Link><Link href="/sign-in">Sign out</Link></div></div> : <div className="management-content">{children}{actions && <details className="rd-demo-strip no-print"><summary>Demo controls</summary><div>{actions}</div></details>}</div>}
     </div></main>
-    <nav className="mobile-bottom-nav" aria-label={`${role} primary navigation`}>
-      <div className="mobile-nav-main">{primaryItems.map((item) => <button key={item.id} onClick={() => go(item.id)} aria-current={!menuOpen && activeId === item.id ? "page" : undefined}><Icon name={item.icon} /><span>{item.shortLabel ?? item.label}</span></button>)}</div>
-      {moreItems.length === 1 ? <button className="mobile-nav-extra" onClick={() => go(moreItems[0].id)} aria-current={!menuOpen && activeId === moreItems[0].id ? "page" : undefined}><Icon name={moreItems[0].icon} /><span>{moreItems[0].shortLabel ?? moreItems[0].label}</span></button> : <button className="mobile-nav-extra" onClick={toggleMenu} aria-current={menuOpen ? "page" : undefined} aria-expanded={menuOpen}><Icon name="settings" /><span>More</span></button>}
+    <nav className="mobile-bottom-nav rd-tabbar no-print" aria-label={`${role} primary navigation`} style={{ ["--tabs" as string]: tabs.length + (hasMore ? 1 : 0) }}>
+      {tabs.map((item) => <button key={item.id} onClick={() => go(item.id)} aria-current={selected(item.id) ? "page" : undefined}><Icon name={item.icon} /><span>{item.shortLabel ?? item.label}</span></button>)}
+      {hasMore && <button onClick={toggleMenu} aria-current={menuOpen ? "page" : undefined} aria-expanded={menuOpen}><Icon name="settings" /><span>More</span></button>}
     </nav>
   </div>;
 }

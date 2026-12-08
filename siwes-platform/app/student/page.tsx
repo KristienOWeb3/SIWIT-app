@@ -4,8 +4,14 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import Dashboard from "../dashboard";
 import { loadDemoState, studentAnnouncements, type DemoStudentRecord } from "@/lib/demo";
+import AccountWorkspace from "@/components/account-workspace";
+import { loadSession } from "@/lib/demo-auth";
 
 export default function StudentPage() {
+  return <AccountWorkspace path="/student"><StudentWorkspace /></AccountWorkspace>;
+}
+
+function StudentWorkspace() {
   const [checkingAccount, setCheckingAccount] = useState(true);
   const [otherStudent, setOtherStudent] = useState<DemoStudentRecord | null>(null);
   const [school, setSchool] = useState("");
@@ -13,7 +19,7 @@ export default function StudentPage() {
 
   useEffect(() => {
     try {
-      const session = JSON.parse(localStorage.getItem("siwapp-demo-session-v1") ?? "null");
+      const session = loadSession();
       const demo = loadDemoState();
       if (session?.role === "student" && session.email !== demo.student.email) {
         const record = demo.studentRoster.find((item) => item.email === session.email);

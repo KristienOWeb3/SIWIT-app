@@ -1,8 +1,8 @@
 # SIWIT app — product, operations and business brief
 
-Prepared 29 September 2026; account-flow implementation status updated 1 October 2026. This brief describes the intended production product. The current repository is a browser-local presentation prototype: its people, institutions, workplaces, OTPs, billing and records are fictional. SIWIT is not an official ITF system and must not imply endorsement by ITF or Caritas University. [The account and access contract](siwit-account-access-contract.md) governs verification, business-staff district/location/branch delegation, scoped role removal and protected ownership. The shareable PDF is refreshed from this source.
+SIWIT is a SIWES management platform for Nigerian universities. The current repository provides a browser-local presentation prototype. Caritas appears as one worked example with sample students, workplaces and training records. [The account and access contract](siwit-account-access-contract.md) governs verification, business-staff district/location/branch delegation, scoped role removal and protected ownership. The archived PDF reflects an earlier version of this brief.
 
-Latest pilot baseline: [small-business onboarding and Add supervisee](siwit-small-business-supervision-flow.md). Start through school/student introductions, ask organisation size and training type, let the director own and supervise in one named account, then connect students through their one-time consent codes. This journey is now implemented with fictional browser-local records. Student Requests and the previous four-stage checklist are removed from the active demo; enterprise hierarchy is optional advanced administration. Live OTP, independent business/site/representative verification, a shared registry/database, private record access and transactional acceptance with durable notifications remain to be built.
+Latest pilot baseline: [small-business onboarding and Add supervisee](siwit-small-business-supervision-flow.md). A university SIWES office brings in a participating cohort. Verified workplace owners invite named supervisors, and students connect with these supervisors through one-time consent codes. This journey is now implemented with fictional browser-local records. Student Requests and the previous four-stage checklist are removed from the active demo; enterprise hierarchy is optional advanced administration. Live OTP, independent business/site/representative verification, a shared registry/database, private record access and transactional acceptance with durable notifications remain to be built.
 
 ## 1. Executive summary
 
@@ -15,9 +15,9 @@ SIWIT is a multi-tenant platform for running the practical side of Nigerian SIWE
 
 There is no school-controlled placement flow. The student chooses a desired training centre. The workplace accepts or declines based on relevance and capacity. The institution observes and administers its students but does not approve the student's choice.
 
-The core business is institution-funded software. A school pays for 365 days of access and covers its students' core use. Additional revenue can come from onboarding, optional AI allowances, premium enterprise administration and custom integrations. Students should not need to pay to submit compulsory SIWES work.
+Universities are the buyers. A university pays for 365 days of access and covers its students' core use. Additional revenue can come from onboarding, optional AI allowances, premium enterprise administration and custom integrations. Students should not need to pay to submit compulsory SIWES work.
 
-The recommended production stack is Next.js on Vercel, Supabase for PostgreSQL/Auth/private file storage, Cloudflare for DNS/CDN/WAF and abuse protection, Resend for transactional email, OPay for institution payments, Prembly for server-side CAC business-registration lookup, and Gemini for tightly scoped writing and document assistance. Prembly was selected for the backend plan on 19 October 2026; production access, pricing and integration remain unverified. Follow [the KYB backend plan](siwit-prembly-kyb-backend-plan.md).
+The proposed production stack uses Next.js on Vercel, Neon for PostgreSQL, Clerk for email-code sign-in, private S3 storage, Cloudflare for edge security, Resend for notices, OPay for university payments, Prembly for CAC lookups and Gemini for writing assistance. The current server scaffold must be migrated to the proposed database and sign-in services before the live pilot. Prembly was selected for the backend plan on 19 October 2026; production access, pricing and integration remain unverified. Follow [the KYB backend plan](siwit-prembly-kyb-backend-plan.md).
 
 ## 2. Product boundaries
 
@@ -57,7 +57,7 @@ An institution owner can appoint a Staff Access Manager who invites/removes ordi
 
 ### Business owner, district/location staff and workplace supervisors
 
-For the small-business pilot, ask declared Small/Medium/Large size, organisation internship / skills-training centre / both, actual site and whether the director supervises personally. Platform admin checks business identity, website, controlled business email, physical training site and representative authority once. A map pin or website alone is insufficient. A named director may explicitly accept owner, supervisor and site-scoped accept-and-supervise grants together, without self-invitation or extra staff. Otherwise invite one named supervisor using a personal or individual work email. Being business staff alone does not make someone a supervisor.
+For the small-business pilot, ask declared Small/Medium/Large size, organisation internship / skills-training centre / both, and the actual training site. Platform admin checks business identity, website, controlled business email, physical training site and representative authority once. A map pin or website alone is insufficient. The owner invites a named workplace supervisor using a separate personal or individual work email and grants access for the approved site. Being business staff alone does not make someone a supervisor.
 
 The following enterprise model is retained for later expansion, outside mandatory pilot setup. One business can use optional district/location units above its physical branches: Business → Lagos District → Ikeja Location → Branch A. Small businesses use one actual site directly. Owners delegate District, Location and Branch Access Managers so local staff handle supervisor appointments/role removal, staff access and authorised intake/assignment work. Supervisor-role grant and removal are explicit permissions, separate from intake, student assignment and signing. Routine authorised local actions need no fresh owner or platform approval.
 
@@ -154,7 +154,7 @@ The workplace is already the training centre, so it should not have a redundant 
 
 ### Business management dashboard: owner and staff views
 
-- Pilot owner verification/status, declared size/training type, company website/profile and approved actual site. A director who supervises has an obvious route to Add supervisee through the same named account.
+- Pilot owner verification/status, declared size/training type, company website/profile and approved actual site. The business owner invites the supervisor, who uses Add supervisee from their own account.
 - Map publication and dated intake capacity as separate states.
 - Optional staff/supervisor invitations and removal with explicit site-scoped permissions; no compulsory hierarchy or Student Requests queue.
 - Later enterprise views show actual local role/scope, subordinate delegation, request/assignment/handover queues and access impacts under the existing account contract.
@@ -240,15 +240,16 @@ Target at least 70% gross margin after direct support stabilises. Infrastructure
 | --- | --- | --- |
 | Public site and dashboards | Next.js on Vercel | Marketing pages, role dashboards and server endpoints |
 | Edge security | Cloudflare | DNS, TLS, CDN, DDoS protection, WAF, bot and rate controls |
-| Database and identity | Supabase | PostgreSQL, Auth, row-level security and audit data |
-| File storage | Supabase private Storage | Logos, profile photos, work photos, templates and generated files |
-| Transactional email | Resend | OTPs, email-bound invitation claims and notices |
+| Database | Neon PostgreSQL | Tenant records, role assignments, supervision transactions and audit data |
+| Sign-in | Clerk | Emailed one-time codes and sessions |
+| File storage | Private S3 | Logos, profile photos, work photos, templates and generated files |
+| Transactional email | Resend | Invitation and progress notices |
 | Institution payments | OPay | Transfer/checkout, webhook confirmation and reconciliation |
 | Business-registration verification | Prembly Basic CAC; Advanced when needed | Registry evidence for admin KYB review; does not establish representative authority, site approval or supervisor permissions |
 | Workplace discovery | Curated directory plus Google Maps/Places | Course-related search and branch selection |
 | AI | Gemini API, paid tier | Structured writing help, summaries and presentation outlines |
 | Document generation | Background job worker | Deterministic PDF/PPTX generation from approved templates |
-| Monitoring | Vercel/Supabase logs plus an error tracker | Errors, latency, job failures and alerts |
+| Monitoring | Application and database logs plus an error tracker | Errors, latency, job failures and alerts |
 
 Use `siwit.com.ng` as the canonical registered domain, with `app.siwit.com.ng` and `admin.siwit.com.ng` as subdomains. Subdomains do not require separate domain purchases.
 
@@ -256,26 +257,9 @@ Use `siwit.com.ng` as the canonical registered domain, with `app.siwit.com.ng` a
 
 Prices below are public list prices checked on 29 September 2026, in USD before tax unless stated otherwise. They will change, and foreign-currency billing creates NGN exchange-rate risk.
 
-### Fixed launch baseline
+### Launch budget
 
-| Service | Recommended launch plan | Monthly list cost |
-| --- | --- | ---: |
-| Vercel | Pro | $20, with $20 included usage credit |
-| Supabase | Pro | $25, including one Micro project's $10 compute credit |
-| Cloudflare | Pro, annual billing | $20 |
-| Resend | Pro, 50,000 emails | $20 |
-| Fixed baseline |  | **$85/month** |
-| Fixed baseline annualised |  | **$1,020/year** |
-
-Vercel lists Pro at $20/month and includes $20 of usage credit. [Vercel pricing](https://vercel.com/pricing)
-
-Supabase Pro starts at $25/month and includes 100,000 monthly active users, 8 GB database disk, 250 GB egress, 100 GB file storage and seven days of daily backups; paid plans include $10/month compute credit for one Micro project. [Supabase pricing](https://supabase.com/pricing)
-
-Cloudflare Pro is $20/month when billed annually or $25 month-to-month and includes CDN, unmetered DDoS protection, TLS and WAF features. [Cloudflare plans](https://www.cloudflare.com/plans/)
-
-Resend Pro is $20/month for 50,000 transactional emails, with additional email buckets at $0.90 per 1,000. [Resend pricing](https://resend.com/pricing)
-
-This baseline excludes VAT/taxes, foreign exchange spread, domain registration, payment fees, maps usage, AI usage, monitoring upgrades, legal work and people.
+Quote Next.js hosting, PostgreSQL compute and backups, sign-in, private storage, edge security and transactional email before setting a pilot price. Include taxes, exchange rates, the domain, payment fees, maps, AI usage, onboarding and ongoing support in the budget.
 
 ### Sensible pilot capacity assumption
 
@@ -284,14 +268,13 @@ For 500 students over 24 weeks:
 - Five entries per week produces about 60,000 daily entries.
 - One compressed 500 KB photo per week produces about 12,000 photos or roughly 6 GB.
 - The database text is small relative to images.
-- Supabase Pro's included 100 GB file storage is sufficient for this pilot, provided uploads are compressed and originals are not duplicated unnecessarily.
-- Resend's 50,000 emails per month is ample if OTP resend abuse is rate-limited.
+- Estimate storage and downloads separately, including generated reports and retained files.
+- Estimate sign-in codes and transactional notices separately.
 
 ### Variable costs and thresholds
 
 - Prembly is a variable business-onboarding cost outside the fixed hosting baseline. Budget billable Basic/Advanced attempts, applicable fees/taxes and manual-review labour; confirm current rates, retry charges and minimum funding before production. No current price is assumed. Reuse valid business checks across student attachments under the review policy. See [cost and procurement gates](siwit-prembly-kyb-backend-plan.md#cost-and-procurement-gates).
 
-- Supabase includes 100 GB file storage, then lists storage at about $0.021 per GB-month; 250 GB egress is included, then $0.09/GB. It includes 100,000 MAU, then $0.00325/MAU. [Supabase billing details](https://supabase.com/docs/guides/platform/billing-on-supabase)
 - Google Maps/Places is pay-as-you-go. As of the checked price list, Nearby Search includes 5,000 monthly events and then costs $32 per 1,000 in the first paid tier; Autocomplete has a 10,000-event free cap and then costs $2.83 per 1,000. Use an internal curated directory and request only necessary fields so repeated broad searches do not become a major bill. [Google Maps Platform price list](https://developers.google.com/maps/billing-and-pricing/pricing)
 - OPay's public integration responses expose transaction and settlement fees, but its public documentation does not publish a universal online-merchant rate. Obtain a written commercial quote and model the expense as `percentage × collected revenue + fixed fees/refunds`. Do not build the margin model around a sample fee in API documentation. [OPay order details](https://documentation.opayweb.com/doc/offline/query-order-detail.html)
 - Register the main domain and, if worthwhile, one defensive typo. Cloudflare Registrar advertises at-cost registration starting at $7.85, but `.com.ng` availability and pricing depend on the registrar. [Cloudflare plans and registrar](https://www.cloudflare.com/plans/)
@@ -424,12 +407,12 @@ Every tenant-owned record needs an organisation identifier. Records that cross t
 
 ### Phase 0 — presentation prototype
 
-Current state. The demonstration includes small/medium/large and training-model onboarding, one-account director supervision or named site-scoped supervisor invitations, student consent codes, Add supervisee acceptance/decline and source-backed Caritas logbook prefill. Supervisor reviews retain the named assignment, weekly remark, signature and actual signing date. The earlier request/branch-selection/confirmation journey is removed. Collect stakeholder feedback using fictional data; label verification, OTP, payment and browser persistence as simulations. Production identity, independent evidence checks, private durable records, server transactions and reliable email/notification delivery are not supplied by this phase.
+Current state. The demonstration includes small/medium/large and training-model onboarding, named site-scoped supervisor invitations, student consent codes, Add supervisee acceptance/decline and a sample university logbook with fields drawn from the student and placement records. Supervisor reviews retain the named assignment, weekly remark, signature and actual signing date. The earlier request/branch-selection/confirmation journey is removed. Collect stakeholder feedback using fictional data; label verification, OTP, payment and browser persistence as simulations. Production identity, independent evidence checks, private durable records, server transactions and reliable email/notification delivery are not supplied by this phase.
 
 ### Phase 1 — controlled institution pilot
 
 - One verified institution and a limited student cohort.
-- Supabase production project, real email OTP, private storage and audit logging.
+- Provision the production database, email-code sign-in, private storage and audit logging. Test cross-university access controls before importing rosters.
 - Prembly Basic CAC server integration, Advanced escalation, matched-status checks and independent representative/site review with audited admin decisions. Complete sandbox validation and vendor/commercial approval before a controlled live trial; route failures to manual/retry review.
 - One-time owner-authority approval, role-aware institution/business staff invitations, local supervisor-role removal, rostered student claims and protected ownership transfer.
 - One institution template.
@@ -474,7 +457,7 @@ Current state. The demonstration includes small/medium/large and training-model 
 ## 15. Decisions still required
 
 1. Confirm ownership and DNS control of `siwit.com.ng`.
-2. Choose the first institution and obtain written pilot authority.
+2. Recruit participating universities and obtain written pilot authority.
 3. Set the pilot student cap and commercial terms.
 4. Obtain OPay merchant pricing and settlement terms in writing.
 5. Approve the institution's logbook source and printing/stamping rules.
@@ -486,11 +469,11 @@ Current state. The demonstration includes small/medium/large and training-model 
 
 ## 16. Recommended immediate business position
 
-Present SIWIT as a controlled digital workflow for schools, students and workplaces, with institution-specific printable records. Lead with fewer missing logbooks, clearer supervision, school visibility and easier end-of-training reporting. Avoid selling the AI as the product; AI is a paid assistance layer, while the defensible product is verified identity, workflow, records, template compatibility and institutional trust.
+> SIWIT gives Nigerian university SIWES offices one place to see who is up to date, which weeks workplace supervisors have signed, and which students still need help before submission. Students record their training as they go and print the completed logbook in their university’s format.
 
-For the first pilot, quote a fixed institution package with a student cap and defined onboarding rather than public self-service pricing. Measure actual support hours, email volume, storage, AI usage and document work for one full cycle. Use those numbers to set the permanent plan instead of pricing from cloud hosting alone.
+Invite Nigerian universities to pilot SIWIT for a full placement cycle and agree the scope with each university. Measure on-time supervisor sign-offs, complete logbooks submitted by the deadline and staff time spent following up. Offer an annual university licence covering student access when the pilot is evaluated.
 
 
 ## 30 September account and employer acceptance revision
 
-The latest small-business pilot works without a SIWES API: school-led business introductions, declared size/training-type onboarding, one-time platform verification, a director who can supervise in one named account, and student-issued codes redeemed through Add supervisee. Routine school workplace verification, Student Requests and mandatory enterprise hierarchies are absent. Use [the supervision specification](siwit-small-business-supervision-flow.md) for linking/prefill/transfer requirements, [the supervisor pilot plan](siwit-supervisor-pilot-plan.md) for school adoption/sign-offs and [the account contract](siwit-account-access-contract.md) for identity and permissions. Larger delegation/request models remain future expansion. Official integration is optional and requires an actual agreement.
+The latest small-business pilot works without a SIWES API: school-led business introductions, declared size/training-type onboarding, one-time platform verification, site-scoped invitations to named supervisors, and student-issued codes redeemed through Add supervisee. Routine school workplace verification, Student Requests and mandatory enterprise hierarchies are absent. Use [the supervision specification](siwit-small-business-supervision-flow.md) for linking/prefill/transfer requirements, [the supervisor pilot plan](siwit-supervisor-pilot-plan.md) for school adoption/sign-offs and [the account contract](siwit-account-access-contract.md) for identity and permissions. Larger delegation/request models remain future expansion. Official integration is optional and requires an actual agreement.

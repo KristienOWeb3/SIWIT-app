@@ -48,7 +48,6 @@ import {
   renewInstitutionEntitlement,
   changeStudentTrainingCenter,
   addInstitutionDepartment,
-  enablePersonalSupervision,
   hasBusinessCapability,
   invitePilotSupervisor,
   revokeSupervisorInvitation,
@@ -70,39 +69,38 @@ describe("SIWIT Account, Verification and Delegated-Access Contract", () => {
   });
 
   describe("Small-business named supervisor onboarding", () => {
-    it("seeds one named director account with explicit matching site supervision and admission grants", () => {
-      expect(hasBusinessCapability(state, "coal-owner@example.test", "coal-city", "sign_logbook", "branch-enugu")).toBe(true);
-      expect(hasBusinessCapability(state, "coal-owner@example.test", "coal-city", "accept_and_supervise", "branch-enugu")).toBe(true);
-      expect(hasBusinessCapability(state, "coal-owner@example.test", "coal-city", "accept_and_supervise", "branch-ikeja")).toBe(false);
+    it("seeds a dedicated supervisor with site-scoped admission and signing", () => {
+      expect(hasBusinessCapability(state, "enugu-sup@example.test", "coal-city", "sign_logbook", "branch-enugu")).toBe(true);
+      expect(hasBusinessCapability(state, "enugu-sup@example.test", "coal-city", "accept_and_supervise", "branch-enugu")).toBe(true);
+      expect(hasBusinessCapability(state, "enugu-sup@example.test", "coal-city", "accept_and_supervise", "branch-ikeja")).toBe(false);
       expect(hasBusinessCapability(state, "business@example.test", "lagoon-systems", "sign_logbook", "branch-ikeja")).toBe(false);
       expect(hasBusinessCapability(state, "supervisor@example.test", "lagoon-systems", "accept_and_supervise", "branch-ikeja")).toBe(false);
     });
 
-    it("records size, training model and personal supervision intent without activating pending businesses", () => {
-      const registration = signUpAccount("director@gmail.test", "business", "One Person Learning Centre", state, { officialEmail: "info@centre.test", applicantName: "Ada Director", physicalAddress: "10 Training Road", organizationSize: "Small", trainingModel: "learning_centre", personallySupervises: true });
+    it("records size and training model without granting the owner supervision on approval", () => {
+      const registration = signUpAccount("director@gmail.test", "business", "One Person Learning Centre", state, { officialEmail: "info@centre.test", applicantName: "Ada Director", physicalAddress: "10 Training Road", organizationSize: "Small", trainingModel: "learning_centre" });
       expect(registration.ok).toBe(true);
       const org = registration.state.organizations.at(-1)!;
       const site = org.units[0];
       expect(org.ownerEmail).toBe("director@gmail.test");
-      expect(org.metadata).toMatchObject({ organizationSize: "Small", trainingModel: "learning_centre", personalSupervisionRequested: true, businessEmail: "info@centre.test" });
+      expect(org.metadata).toMatchObject({ organizationSize: "Small", trainingModel: "learning_centre", businessEmail: "info@centre.test" });
       expect(hasBusinessCapability(registration.state, org.ownerEmail, org.id, "accept_and_supervise", site.id)).toBe(false);
       const approval = verifyOrganization("admin@siwit.test", org.id, "verified", "Named director and physical site checked", "Evidence recorded", registration.state);
       expect(approval.ok).toBe(true);
       const member = approval.state.memberships.filter((item) => item.organizationId === org.id && item.userEmail === org.ownerEmail);
       expect(member).toHaveLength(1);
-      expect(member[0].roles).toEqual(["business_owner", "workplace_supervisor"]);
-      expect(hasBusinessCapability(approval.state, org.ownerEmail, org.id, "sign_logbook", site.id)).toBe(true);
-      expect(hasBusinessCapability(approval.state, org.ownerEmail, org.id, "accept_and_supervise", site.id)).toBe(true);
+      expect(member[0].roles).toEqual(["business_owner"]);
+      expect(hasBusinessCapability(approval.state, org.ownerEmail, org.id, "sign_logbook", site.id)).toBe(false);
+      expect(hasBusinessCapability(approval.state, org.ownerEmail, org.id, "accept_and_supervise", site.id)).toBe(false);
       expect(approval.state.invitations).toHaveLength(state.invitations.length);
     });
 
-    it("allows a verified owner to explicitly supervise without a duplicate account", () => {
-      const enabled = enablePersonalSupervision("business@example.test", "lagoon-systems", "branch-ikeja", state);
-      expect(enabled.ok).toBe(true);
-      expect(hasBusinessCapability(enabled.state, "business@example.test", "lagoon-systems", "accept_and_supervise", "branch-ikeja")).toBe(true);
-      expect(enabled.state.memberships.filter((item) => item.userEmail === "business@example.test")).toHaveLength(1);
-      expect(enablePersonalSupervision("branch-mgr@example.test", "lagoon-systems", "branch-ikeja", state).ok).toBe(false);
-      expect(enablePersonalSupervision("business@example.test", "lagoon-systems", "branch-enugu", state).ok).toBe(false);
+    it("rejects an owner signing up, inviting themselves or being granted a second role", () => {
+      const owner = " BUSINESS@EXAMPLE.TEST ";
+      expect(signUpAccount(owner, "institution", "Another School", state).ok).toBe(false);
+      expect(invitePilotSupervisor("business@example.test", "lagoon-systems", { name: "Owner", email: owner, siteId: "branch-ikeja" }, state).ok).toBe(false);
+      expect(grantSupervisorRole("branch-mgr@example.test", "lagoon-systems", owner, "branch-ikeja", state).ok).toBe(false);
+      expect(invitePilotSupervisor("coal-owner@example.test", "coal-city", { name: "Student", email: "amara@example.test", siteId: "branch-enugu" }, state).ok).toBe(false);
     });
 
     it("requires the invited personal email and activates all and only explicit pilot capabilities", () => {
@@ -139,21 +137,21 @@ describe("SIWIT Account, Verification and Delegated-Access Contract", () => {
     });
 
     it("merges an existing active membership but never restores revoked historic authority", () => {
-      const invited = invitePilotSupervisor("business@example.test", "lagoon-systems", { name: "Operations Instructor", email: "ops@example.test", siteId: "branch-ikeja" }, state).state;
-      const claimed = claimInvitation("ops@example.test", invited.invitations[0].token, invited);
+      const invited = invitePilotSupervisor("business@example.test", "lagoon-systems", { name: "Ikeja Supervisor", email: "supervisor@example.test", siteId: "branch-ikeja" }, state).state;
+      const claimed = claimInvitation("supervisor@example.test", invited.invitations[0].token, invited);
       expect(claimed.ok).toBe(true);
-      expect(claimed.state.memberships.filter((member) => member.userEmail === "ops@example.test" && member.organizationId === "lagoon-systems")).toHaveLength(1);
-      const former = { ...invited, memberships: invited.memberships.map((member) => member.userEmail === "ops@example.test" ? { ...member, active: false, grants: [{ id: "revoked-admin", capability: "manage_staff" as const, scope: {}, grantedBy: "business@example.test", grantedAt: "2026-09-01" }] } : member) };
-      const rejoined = claimInvitation("ops@example.test", invited.invitations[0].token, former);
+      expect(claimed.state.memberships.filter((member) => member.userEmail === "supervisor@example.test" && member.organizationId === "lagoon-systems")).toHaveLength(1);
+      const former = { ...invited, memberships: invited.memberships.map((member) => member.userEmail === "supervisor@example.test" ? { ...member, active: false, grants: [{ id: "revoked-admin", capability: "manage_staff" as const, scope: {}, grantedBy: "business@example.test", grantedAt: "2026-09-01" }] } : member) };
+      const rejoined = claimInvitation("supervisor@example.test", invited.invitations[0].token, former);
       expect(rejoined.ok).toBe(true);
-      expect(checkPermission("ops@example.test", "lagoon-systems", "manage_staff", {}, rejoined.state).allowed).toBe(false);
+      expect(checkPermission("supervisor@example.test", "lagoon-systems", "manage_staff", {}, rejoined.state).allowed).toBe(false);
     });
 
     it("removing a supervisor withdraws admission and signing while preserving business ownership", () => {
-      const removed = removeSupervisorRole("coal-owner@example.test", "coal-city", "coal-owner@example.test", "branch-enugu", "Director no longer supervises", state);
+      const removed = removeSupervisorRole("coal-owner@example.test", "coal-city", "enugu-sup@example.test", "branch-enugu", "Supervisor departed", state);
       expect(removed.ok).toBe(true);
-      expect(hasBusinessCapability(removed.state, "coal-owner@example.test", "coal-city", "accept_and_supervise", "branch-enugu")).toBe(false);
-      expect(hasBusinessCapability(removed.state, "coal-owner@example.test", "coal-city", "sign_logbook", "branch-enugu")).toBe(false);
+      expect(hasBusinessCapability(removed.state, "enugu-sup@example.test", "coal-city", "accept_and_supervise", "branch-enugu")).toBe(false);
+      expect(hasBusinessCapability(removed.state, "enugu-sup@example.test", "coal-city", "sign_logbook", "branch-enugu")).toBe(false);
       expect(checkPermission("coal-owner@example.test", "coal-city", "manage_staff", {}, removed.state).allowed).toBe(true);
     });
   });
@@ -185,50 +183,24 @@ describe("SIWIT Account, Verification and Delegated-Access Contract", () => {
       expect(supRes.ok).toBe(false);
     });
 
-    it("isolates multi-membership user permissions cleanly across organizations", () => {
-      // kristien@example.test has two distinct memberships:
-      // 1. Caritas University: Reviewer in Computer Engineering
-      // 2. Lagoon Systems: Workplace Supervisor at branch-ikeja
+    it("keeps the same role across organizations and denies a conflicting invitation at claim time", () => {
+      const email = "case@example.test";
+      const invited = invitePilotSupervisor("coal-owner@example.test", "coal-city", { name: "Named Supervisor", email, siteId: "branch-enugu" }, state);
+      expect(invited.ok).toBe(true);
+      const registered = signUpAccount(email, "institution", "Role Conflict School", invited.state);
+      expect(registered.ok).toBe(true);
+      const rejected = claimInvitation(" CASE@example.test ", invited.state.invitations[0].token, registered.state);
+      expect(rejected).toMatchObject({ ok: false, error: expect.stringContaining("one role") });
+      expect(rejected.state).toBe(registered.state);
+      expect(rejected.state.invitations[0].status).toBe("pending");
 
-      // Check Caritas: Kristien has academic_review in Caritas for Computer Engineering
-      const caritasPerm = checkPermission(
-        "kristien@example.test",
-        "caritas-uni",
-        "academic_review",
-        { department: "Computer Engineering" },
-        state
-      );
-      expect(caritasPerm.allowed).toBe(true);
-
-      // Check Caritas: Kristien has NO signing or supervisor rights in Caritas
-      const caritasSign = checkPermission(
-        "kristien@example.test",
-        "caritas-uni",
-        "sign_logbook",
-        {},
-        state
-      );
-      expect(caritasSign.allowed).toBe(false);
-
-      // Check Lagoon Systems: Kristien has sign_logbook at branch-ikeja
-      const lagoonSign = checkPermission(
-        "kristien@example.test",
-        "lagoon-systems",
-        "sign_logbook",
-        { branchId: "branch-ikeja" },
-        state
-      );
-      expect(lagoonSign.allowed).toBe(true);
-
-      // Check Lagoon Systems: Kristien has NO academic_review in Lagoon Systems
-      const lagoonAcademic = checkPermission(
-        "kristien@example.test",
-        "lagoon-systems",
-        "academic_review" as any,
-        {},
-        state
-      );
-      expect(lagoonAcademic.allowed).toBe(false);
+      const acrossBusinesses = invitePilotSupervisor("coal-owner@example.test", "coal-city", { name: "Shared Supervisor", email: "supervisor@example.test", siteId: "branch-enugu" }, state);
+      expect(acrossBusinesses.ok).toBe(true);
+      const claimed = claimInvitation("supervisor@example.test", acrossBusinesses.state.invitations[0].token, acrossBusinesses.state);
+      expect(claimed.ok).toBe(true);
+      expect(hasBusinessCapability(claimed.state, "supervisor@example.test", "coal-city", "sign_logbook", "branch-enugu")).toBe(true);
+      expect(hasBusinessCapability(claimed.state, "supervisor@example.test", "lagoon-systems", "sign_logbook", "branch-ikeja")).toBe(true);
+      expect(hasBusinessCapability(claimed.state, "supervisor@example.test", "coal-city", "sign_logbook", "branch-ikeja")).toBe(false);
     });
 
     it("fails invalid invitation claims: wrong recipient, expired, revoked, or non-existent token", () => {
@@ -466,16 +438,16 @@ describe("SIWIT Account, Verification and Delegated-Access Contract", () => {
 
     it("allows local Branch Manager to grant and remove supervisor role locally without owner approval", () => {
       // branch-mgr@example.test has branch_access_manager at branch-ikeja
-      // Grant supervisor role to ops@example.test
+      // Grant supervisor role to new-supervisor@example.test
       const grantRes = grantSupervisorRole(
         "branch-mgr@example.test",
         "lagoon-systems",
-        "ops@example.test",
+        "new-supervisor@example.test",
         "branch-ikeja",
         state
       );
       expect(grantRes.ok).toBe(true);
-      const opsMem = grantRes.state.memberships.find((m) => m.userEmail === "ops@example.test")!;
+      const opsMem = grantRes.state.memberships.find((m) => m.userEmail === "new-supervisor@example.test")!;
       expect(opsMem.roles).toContain("workplace_supervisor");
       expect(opsMem.grants.some((g) => g.capability === "sign_logbook" && g.scope.branchId === "branch-ikeja")).toBe(true);
 
@@ -483,16 +455,15 @@ describe("SIWIT Account, Verification and Delegated-Access Contract", () => {
       const remRes = removeSupervisorRole(
         "branch-mgr@example.test",
         "lagoon-systems",
-        "ops@example.test",
+        "new-supervisor@example.test",
         "branch-ikeja",
         "Rotation completed",
         grantRes.state
       );
       expect(remRes.ok).toBe(true);
-      const updatedOpsMem = remRes.state.memberships.find((m) => m.userEmail === "ops@example.test")!;
-      expect(updatedOpsMem.roles).not.toContain("workplace_supervisor");
-      // But ops role is PRESERVED!
-      expect(updatedOpsMem.roles).toContain("operations_staff");
+      const updatedOpsMem = remRes.state.memberships.find((m) => m.userEmail === "new-supervisor@example.test")!;
+      expect(updatedOpsMem.active).toBe(false);
+      expect(updatedOpsMem.grants).toEqual([]);
     });
 
     it("denies undelegated, peer/senior, self, owner, and cross-district management actions", () => {
@@ -806,11 +777,11 @@ describe("SIWIT Account, Verification and Delegated-Access Contract", () => {
       expect(remRes.state.handoverTasks.length).toBe(1);
       const taskId = remRes.state.handoverTasks[0].id;
 
-      // 3. Grant supervisor role to replacement supervisor (ops@example.test)
+      // 3. Grant supervisor role to replacement supervisor (replacement@example.test)
       const grantRes = grantSupervisorRole(
         "branch-mgr@example.test",
         "lagoon-systems",
-        "ops@example.test",
+        "replacement@example.test",
         "branch-ikeja",
         remRes.state
       );
@@ -821,7 +792,7 @@ describe("SIWIT Account, Verification and Delegated-Access Contract", () => {
         "business@example.test",
         "lagoon-systems",
         "amara@example.test",
-        "ops@example.test",
+        "replacement@example.test",
         "branch-ikeja",
         { start: "2026-09-12", end: "2026-12-07" },
         grantRes.state
@@ -830,7 +801,7 @@ describe("SIWIT Account, Verification and Delegated-Access Contract", () => {
       const newAssignId = assignRes.state.supervisorAssignments[0].id;
 
       // 5. Replacement supervisor accepts assignment
-      const confirmRes = confirmSupervisorAssignment("ops@example.test", newAssignId, assignRes.state);
+      const confirmRes = confirmSupervisorAssignment("replacement@example.test", newAssignId, assignRes.state);
       expect(confirmRes.ok).toBe(true);
 
       // 6. Old unreviewed work in handover is NOT auto-certified; requires explicit exception decision

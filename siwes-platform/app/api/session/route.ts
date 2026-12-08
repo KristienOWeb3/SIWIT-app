@@ -1,95 +1,79 @@
 import { NextRequest, NextResponse } from "next/server";
-import { adminClient } from "../../../lib/supabase";
-import { caller, fail, isPlatformAdmin, type MembershipRecord } from "../../../lib/server";
+import { maybeOne, query } from "../../../lib/database";
+import { ACCOUNT_ROLE_CONFLICT, caller, fail, MEMBERSHIP_FIELDS, membershipEmailPattern, type MembershipRecord } from "../../../lib/server";
 
 export async function GET(req: NextRequest) {
   try {
-    const user = await caller(req);
-    if (!user) return fail("Sign in first.", 401);
-    const db = adminClient();
-
     const reqInstitutionId = req.headers.get("x-institution-id") || req.nextUrl.searchParams.get("institutionId");
+    const user = await caller(req, reqInstitutionId);
+    if (!user) return fail("Sign in first.", 401);
+    if (user.roleConflict) return fail(ACCOUNT_ROLE_CONFLICT, 409);
+    const memberships = [...user.memberships];
+    let membership = user.membership;
 
-    // Atomically claim any eligible roster or intended owner placeholder matching user.email
-    let rosterQuery = db.from("memberships")
-      .select("id,institution_id,role,active,full_name,student_number,department,session,course,claim_status,invitation_status")
-      .eq("email", user.email)
-      .eq("active", true)
-      .is("user_id", null);
+    if (!user.platformAdmin && user.role && !membership) {
+      const roster = await maybeOne<MembershipRecord>(
+        `select ${MEMBERSHIP_FIELDS} from public.memberships
+         where email ~* $1 and role = $2 and active and user_id is null
+           and ($3::text is null or institution_id::text = $3)
+         order by created_at desc limit 1`,
+        [membershipEmailPattern(user.email), user.role, reqInstitutionId ?? null],
+      );
 
-    if (reqInstitutionId) {
-      rosterQuery = rosterQuery.eq("institution_id", reqInstitutionId);
-    }
+      // Legacy student records need a name from the school before they can be claimed.
+      if (roster && (roster.role !== "student" || roster.full_name?.trim())) {
+        const claimed = await maybeOne<MembershipRecord>(
+          `update public.memberships
+           set user_id = $1, claim_status = 'claimed',
+               invitation_status = case when role = 'student' then 'claimed' else invitation_status end
+           where id = $2 and active and role = $3 and email ~* $4 and user_id is null
+           returning ${MEMBERSHIP_FIELDS}`,
+          [user.id, roster.id, user.role, membershipEmailPattern(user.email)],
+        );
 
-    const { data: roster } = await rosterQuery.order("created_at", { ascending: false }).limit(1).maybeSingle();
-
-    // Legacy student record missing full name cannot be claimed without school completing it
-    const isLegacyStudentMissingName = roster && roster.role === "student" && (!roster.full_name || !roster.full_name.trim());
-
-    if (roster && !isLegacyStudentMissingName) {
-      const updatePayload: Record<string, unknown> = {
-        user_id: user.id,
-        claim_status: "claimed",
-      };
-      if (roster.role === "student") {
-        updatePayload.invitation_status = "claimed";
-      }
-
-      const { data: claimed } = await db.from("memberships")
-        .update(updatePayload)
-        .eq("id", roster.id)
-        .is("user_id", null)
-        .select("id,institution_id,role,active,full_name,student_number,department,session,course,claim_status,invitation_status")
-        .maybeSingle();
-
-      if (claimed) {
-        // If this was an institution admin claiming owner record, mark institution owner_claimed
-        if (roster.role === "institution_admin") {
-          await db.from("institutions")
-            .update({
-              owner_claimed: true,
-              owner_claimed_at: new Date().toISOString(),
-            })
-            .eq("id", roster.institution_id)
-            .eq("intended_owner_email", user.email)
-            .eq("owner_claimed", false);
+        // A concurrent session may have claimed the same row first.
+        const resolved = claimed ?? await maybeOne<MembershipRecord>(
+          `select ${MEMBERSHIP_FIELDS} from public.memberships
+           where id = $1 and user_id = $2 and active and role = $3`,
+          [roster.id, user.id, user.role],
+        );
+        if (resolved) {
+          if (roster.role === "institution_admin") {
+            await query(
+              `update public.institutions set owner_claimed = true, owner_claimed_at = now()
+               where id = $1 and intended_owner_email = $2 and not owner_claimed`,
+              [roster.institution_id, user.email],
+            );
+          }
+          membership = resolved;
+          memberships.push(membership);
         }
-        user.membership = claimed as MembershipRecord;
       }
     }
 
-    // Retrieve all active memberships for the user
-    const { data: allMemberships } = await db.from("memberships")
-      .select("id,institution_id,role,active,full_name,student_number,department,session,course,claim_status,invitation_status")
-      .eq("user_id", user.id)
-      .eq("active", true);
-
-    const memberships = (allMemberships ?? []) as MembershipRecord[];
-    if (!user.membership && memberships.length > 0) {
-      user.membership = (reqInstitutionId ? memberships.find((m) => m.institution_id === reqInstitutionId) : undefined) ?? memberships[0];
-    }
-
-    const { data: institution } = user.membership
-      ? await db.from("institutions")
-        .select("id,name,domain,status,access_expires_at,official_contact_email,intended_owner_email,intended_owner_name,owner_claimed,evidence_record")
-        .eq("id", user.membership.institution_id)
-        .maybeSingle()
-      : { data: null };
+    const institution = membership
+      ? await maybeOne(
+        `select id, name, domain, status, access_expires_at, official_contact_email,
+                intended_owner_email, intended_owner_name, owner_claimed, evidence_record
+         from public.institutions where id = $1`,
+        [membership.institution_id],
+      )
+      : null;
 
     return NextResponse.json({
       email: user.email,
-      membership: user.membership ? {
-        id: user.membership.id,
-        institution_id: user.membership.institution_id,
-        role: user.membership.role,
-        active: user.membership.active,
-        full_name: user.membership.full_name ?? null,
-        student_number: user.membership.student_number ?? null,
-        department: user.membership.department ?? null,
-        session: user.membership.session ?? null,
-        course: user.membership.course ?? null,
-        claim_status: user.membership.claim_status ?? "claimed",
-        invitation_status: user.membership.invitation_status ?? "claimed",
+      membership: membership ? {
+        id: membership.id,
+        institution_id: membership.institution_id,
+        role: membership.role,
+        active: membership.active,
+        full_name: membership.full_name ?? null,
+        student_number: membership.student_number ?? null,
+        department: membership.department ?? null,
+        session: membership.session ?? null,
+        course: membership.course ?? null,
+        claim_status: membership.claim_status ?? "claimed",
+        invitation_status: membership.invitation_status ?? "claimed",
       } : null,
       memberships: memberships.map((m) => ({
         id: m.id,
@@ -105,9 +89,10 @@ export async function GET(req: NextRequest) {
         invitation_status: m.invitation_status ?? "claimed",
       })),
       institution: institution ?? null,
-      platformAdmin: isPlatformAdmin(user.email),
+      platformAdmin: user.platformAdmin,
     });
   } catch (error) {
+    if ((error as { code?: string } | null)?.code === "23P01") return fail(ACCOUNT_ROLE_CONFLICT, 409);
     console.error("Session failed", error);
     return fail("Could not load the account.", 500);
   }

@@ -1,22 +1,23 @@
 import { NextRequest, NextResponse } from "next/server";
-import { adminClient } from "../../../lib/supabase";
-import { caller, emailDomain, fail, isInstitutionalDomain, isPlatformAdmin } from "../../../lib/server";
+import { maybeOne, query } from "../../../lib/database";
+import { ACCOUNT_ROLE_CONFLICT, caller, emailDomain, fail, hasOtherMembershipRole, isInstitutionalDomain } from "../../../lib/server";
 
 export async function GET(req: NextRequest) {
   try {
     const user = await caller(req);
-    const db = adminClient();
-    if (user && isPlatformAdmin(user.email)) {
-      const { data, error } = await db.from("institutions")
-        .select("id,name,domain,applicant_email,status,access_expires_at,created_by_admin_email,intended_owner_email,intended_owner_name,official_contact_email,owner_claimed,owner_claimed_at,evidence_record,created_at")
-        .order("created_at", { ascending: false });
-      if (error) throw error;
-      return NextResponse.json({ institutions: data ?? [] });
+    if (user?.platformAdmin) {
+      const institutions = await query(
+        `select id, name, domain, applicant_email, status, access_expires_at,
+                created_by_admin_email, intended_owner_email, intended_owner_name,
+                official_contact_email, owner_claimed, owner_claimed_at, evidence_record, created_at
+         from public.institutions order by created_at desc`,
+      );
+      return NextResponse.json({ institutions });
     }
-    const { data, error } = await db.from("institutions")
-      .select("id,name,domain").eq("status", "approved").order("name");
-    if (error) throw error;
-    return NextResponse.json({ institutions: data ?? [] });
+    const institutions = await query(
+      "select id, name, domain from public.institutions where status = 'approved' order by name",
+    );
+    return NextResponse.json({ institutions });
   } catch {
     return NextResponse.json({ institutions: [] });
   }
@@ -26,11 +27,11 @@ export async function POST(req: NextRequest) {
   try {
     const user = await caller(req);
     if (!user) return fail("Verify your email first.", 401);
+    if (user.roleConflict) return fail(ACCOUNT_ROLE_CONFLICT, 409);
     const body = await req.json();
-    const db = adminClient();
 
     // 1. Platform Administrator creates an institution
-    if (isPlatformAdmin(user.email)) {
+    if (user.platformAdmin) {
       const name = String(body.name ?? "").trim();
       if (name.length < 3 || name.length > 160) {
         return fail("Enter the institution's full name (3-160 characters).");
@@ -50,6 +51,7 @@ export async function POST(req: NextRequest) {
       if (!intendedOwnerName) {
         return fail("Enter the intended administrator's full name.");
       }
+      if (await hasOtherMembershipRole(intendedOwnerEmail, "institution_admin")) return fail(ACCOUNT_ROLE_CONFLICT, 409);
 
       let domain = String(body.domain ?? "").trim().toLowerCase();
       if (!domain) {
@@ -60,107 +62,73 @@ export async function POST(req: NextRequest) {
       }
 
       // Check duplicate name (case-insensitive)
-      const { data: existingName } = await db.from("institutions")
-        .select("id,name").ilike("name", name).maybeSingle();
+      const existingName = await maybeOne("select id from public.institutions where name ilike $1 limit 1", [name]);
       if (existingName) {
         return fail(`An institution with name '${name}' already exists.`, 409);
       }
 
       // Check duplicate domain
-      const { data: existingDomain } = await db.from("institutions")
-        .select("id,domain").ilike("domain", domain).maybeSingle();
+      const existingDomain = await maybeOne("select id from public.institutions where domain ilike $1 limit 1", [domain]);
       if (existingDomain) {
         return fail(`An institution with domain '${domain}' already exists.`, 409);
       }
 
       const status = evidenceRecord ? "approved" : "pending";
 
-      const { data: institution, error: instError } = await db.from("institutions")
-        .insert({
-          name,
-          domain,
-          applicant_email: officialContactEmail,
-          created_by_admin_email: user.email,
-          intended_owner_email: intendedOwnerEmail,
-          intended_owner_name: intendedOwnerName,
-          official_contact_email: officialContactEmail,
-          evidence_record: evidenceRecord,
-          status,
-          owner_claimed: false,
-        })
-        .select("id,name,domain,status,created_by_admin_email,intended_owner_email,intended_owner_name,official_contact_email,evidence_record,created_at")
-        .single();
-
-      if (instError || !institution) {
-        console.error("Institution creation failed", instError);
-        return fail("Could not create institution. It may already exist.", 409);
-      }
-
-      // Create placeholder membership for intended owner
-      const { error: memError } = await db.from("memberships").insert({
-        institution_id: institution.id,
-        user_id: null,
-        email: intendedOwnerEmail,
-        role: "institution_admin",
-        full_name: intendedOwnerName,
-        claim_status: "eligible",
-        invitation_status: "sent",
-        active: true,
-      });
-
-      if (memError) {
-        await db.from("institutions").delete().eq("id", institution.id);
-        console.error("Owner placeholder membership failed", memError);
-        return fail("Could not register intended owner placeholder.", 500);
-      }
+      const institution = await maybeOne(
+        `with institution as (
+           insert into public.institutions (
+             name, domain, applicant_email, created_by_admin_email, intended_owner_email,
+             intended_owner_name, official_contact_email, evidence_record, status, owner_claimed
+           ) values ($1, $2, $3, $4, $5, $6, $3, $7, $8, false)
+           returning id, name, domain, status, created_by_admin_email, intended_owner_email,
+                     intended_owner_name, official_contact_email, evidence_record, created_at
+         ), owner as (
+           insert into public.memberships
+             (institution_id, email, role, full_name, claim_status, invitation_status, active)
+           select id, $5, 'institution_admin', $6, 'eligible', 'sent', true from institution
+         )
+         select * from institution`,
+        [name, domain, officialContactEmail, user.email, intendedOwnerEmail, intendedOwnerName, evidenceRecord, status],
+      );
 
       return NextResponse.json({ institution }, { status: 201 });
     }
 
     // 2. Standard School Registration
-    if (user.membership) return fail("This account already belongs to an institution.", 409);
+    if (user.role && user.role !== "institution_admin") return fail(ACCOUNT_ROLE_CONFLICT, 409);
+    if (user.memberships.length) return fail("This account already belongs to an institution.", 409);
     const name = String(body.name ?? "").trim();
     if (name.length < 3 || name.length > 160) return fail("Enter the institution's full name.");
     const domain = emailDomain(user.email);
     if (!isInstitutionalDomain(domain)) return fail("Use an official institution email.", 403);
 
-    const { data: existingName } = await db.from("institutions")
-      .select("id").ilike("name", name).maybeSingle();
+    const existingName = await maybeOne("select id from public.institutions where name ilike $1 limit 1", [name]);
     if (existingName) return fail("This institution name may already have an account.", 409);
 
-    const { data: existingDomain } = await db.from("institutions")
-      .select("id").ilike("domain", domain).maybeSingle();
+    const existingDomain = await maybeOne("select id from public.institutions where domain ilike $1 limit 1", [domain]);
     if (existingDomain) return fail("This institution domain may already have an account.", 409);
 
-    const { data: institution, error } = await db.from("institutions")
-      .insert({
-        name,
-        domain,
-        applicant_email: user.email,
-        intended_owner_email: user.email,
-        official_contact_email: user.email,
-        status: "pending",
-        owner_claimed: true,
-        owner_claimed_at: new Date().toISOString(),
-      })
-      .select("id,name,domain,status").single();
-    if (error || !institution) return fail("This institution may already have an account.", 409);
-
-    const membership = await db.from("memberships").insert({
-      institution_id: institution.id,
-      user_id: user.id,
-      email: user.email,
-      role: "institution_admin",
-      claim_status: "claimed",
-      invitation_status: "claimed",
-      active: true,
-    });
-    if (membership.error) {
-      await db.from("institutions").delete().eq("id", institution.id);
-      throw membership.error;
-    }
+    const institution = await maybeOne(
+      `with institution as (
+         insert into public.institutions (
+           name, domain, applicant_email, intended_owner_email, official_contact_email,
+           status, owner_claimed, owner_claimed_at
+         ) values ($1, $2, $3, $3, $3, 'pending', true, now())
+         returning id, name, domain, status
+       ), owner as (
+         insert into public.memberships
+           (institution_id, user_id, email, role, claim_status, invitation_status, active)
+         select id, $4, $3, 'institution_admin', 'claimed', 'claimed', true from institution
+       )
+       select * from institution`,
+      [name, domain, user.email, user.id],
+    );
     return NextResponse.json({ institution }, { status: 201 });
   } catch (error) {
+    const code = (error as { code?: string } | null)?.code;
+    if (code === "23P01") return fail(ACCOUNT_ROLE_CONFLICT, 409);
+    if (code === "23505") return fail("This institution may already have an account.", 409);
     console.error("Institution request failed", error);
     return fail("Could not register the institution.", 500);
   }

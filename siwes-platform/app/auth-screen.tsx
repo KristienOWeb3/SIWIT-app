@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import "./redesign-layout.css";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
@@ -10,6 +11,7 @@ import {
   type Organization,
   type StudentRosterRecord,
   ROLE_LABELS,
+  roleAssignmentConflict,
   claimInstitutionOwner,
   claimInstitutionStaffInvitation,
   claimInvitation,
@@ -80,7 +82,6 @@ export default function AuthScreen({ mode: initialMode }: { mode: Mode }) {
   const [bizPersonalEmail, setBizPersonalEmail] = useState("");
   const [bizSize, setBizSize] = useState<"Small" | "Medium" | "Large">("Small");
   const [bizTrainingModel, setBizTrainingModel] = useState<"internship" | "learning_centre" | "both">("internship");
-  const [bizPersonallySupervises, setBizPersonallySupervises] = useState(true);
   const [registrationEmailStage, setRegistrationEmailStage] = useState<"business" | "personal">("business");
 
   useEffect(() => {
@@ -151,6 +152,7 @@ export default function AuthScreen({ mode: initialMode }: { mode: Mode }) {
       (o) =>
         o.type === "institution" &&
         emailOf(o.intendedOwnerEmail || o.ownerEmail) === normEmail &&
+        !roleAssignmentConflict(contractState, normEmail, "institution_owner") &&
         !o.ownerClaimed
     );
     if (pendingOwner) {
@@ -160,7 +162,7 @@ export default function AuthScreen({ mode: initialMode }: { mode: Mode }) {
     }
 
     // 1. Check for pending or expired/revoked invitations
-    const emailInvitations = contractState.invitations.filter((invitation) => emailOf(invitation.recipientEmail) === normEmail && invitation.status !== "accepted");
+    const emailInvitations = contractState.invitations.filter((invitation) => emailOf(invitation.recipientEmail) === normEmail && invitation.status !== "accepted" && !roleAssignmentConflict(contractState, normEmail, invitation.role));
     const invitation = emailInvitations.find((item) => item.status === "pending" && Date.parse(item.expiresAt) > Date.now())
       ?? (memberships.length === 0 ? emailInvitations[0] : undefined);
     if (invitation) {
@@ -174,7 +176,7 @@ export default function AuthScreen({ mode: initialMode }: { mode: Mode }) {
 
     // 2. Check for unclaimed student roster record
     const rosterRecord = contractState.rosterRecords.find(
-      (r) => emailOf(r.email) === normEmail && r.status === "eligible"
+      (r) => emailOf(r.email) === normEmail && r.status === "eligible" && !roleAssignmentConflict(contractState, normEmail, "student")
     );
     if (rosterRecord) {
       const org = contractState.organizations.find((o) => o.id === rosterRecord.institutionId) ?? null;
@@ -328,7 +330,7 @@ export default function AuthScreen({ mode: initialMode }: { mode: Mode }) {
     const targetName = isInst ? instName.trim() : bizName.trim();
 
     if (!targetName) {
-      setErrorMessage(`Please enter the ${isInst ? "institution" : "business"} name.`);
+      setErrorMessage(`Please enter the ${isInst ? "university" : "business"} name.`);
       return;
     }
     if (!validEmail.test(targetEmail)) {
@@ -388,7 +390,6 @@ export default function AuthScreen({ mode: initialMode }: { mode: Mode }) {
       applicantName: applicant || undefined,
       organizationSize: isInst ? undefined : bizSize,
       trainingModel: isInst ? undefined : bizTrainingModel,
-      personallySupervises: !isInst && bizPersonallySupervises,
     });
 
     if (!result.ok) {
@@ -418,7 +419,7 @@ export default function AuthScreen({ mode: initialMode }: { mode: Mode }) {
   }
 
   return (
-    <main className="auth-page auth-redesign">
+    <main className="auth-page auth-redesign auth-one-door">
       <header className="auth-top">
         <Link href="/" className="auth-wordmark">
           <img className="auth-brand-logo" src="/brand/mark-mono.svg" alt="" width={36} height={36} /> SIWIT
@@ -427,47 +428,9 @@ export default function AuthScreen({ mode: initialMode }: { mode: Mode }) {
       </header>
 
       <div className="auth-body">
-        {/* Left Informational Column */}
-        <section className="auth-intro">
-          <span className="eyebrow">SIWIT WORKSPACE ACCESS</span>
-          <h1>
-            One account.
-            <br />
-            Your own view.
-          </h1>
-          <p>
-            Industrial training records, student supervision, and academic oversight organized in dedicated spaces
-            governed by explicit delegated permissions.
-          </p>
-
-          <div className="auth-preview">
-            <div>
-              <span>01</span>
-              <strong>Authoritative access</strong>
-              <small>
-                Students join through institution rosters. Staff and workplace supervisors join through invitations.
-              </small>
-            </div>
-            <div>
-              <span>02</span>
-              <strong>Mailbox possession OTP</strong>
-              <small>
-                Each person authenticates using their personal or work email. The prototype displays code on-screen.
-              </small>
-            </div>
-            <div>
-              <span>03</span>
-              <strong>Multi-tenant isolation</strong>
-              <small>
-                Hold distinct roles across different institutions and employers without mixed permissions.
-              </small>
-            </div>
-          </div>
-        </section>
-
         {/* Right Authentication Card */}
         <section className="auth-card" aria-label="Account access">
-          <div className="auth-tabs">
+          <div className="auth-tabs" hidden>
             <Link
               href="/sign-in"
               aria-current={mode === "sign-in" ? "page" : undefined}
@@ -482,7 +445,7 @@ export default function AuthScreen({ mode: initialMode }: { mode: Mode }) {
               className={mode === "sign-up" ? "active" : ""}
               onClick={() => setMode("sign-up")}
             >
-              Register Organization
+              Register
             </Link>
           </div>
 
@@ -493,19 +456,19 @@ export default function AuthScreen({ mode: initialMode }: { mode: Mode }) {
             {mode === "sign-in" && (
               <>
                 <span className="eyebrow">
-                  {signInStep === "email" && "WELCOME BACK"}
-                  {signInStep === "otp" && "VERIFY POSSESSION"}
-                  {signInStep === "chooser" && "SELECT WORKSPACE"}
-                  {signInStep === "unknown" && "REGISTRATION GUIDANCE"}
+                  {signInStep === "email" && "STEP 1 OF 3"}
+                  {signInStep === "otp" && "STEP 2 OF 3"}
+                  {signInStep === "chooser" && "STEP 3 OF 3"}
+                  {signInStep === "unknown" && "WE CAN'T FIND YOU"}
                   {signInStep === "activation_invite" && "FIRST ACCESS"}
                   {signInStep === "activation_roster" && "STUDENT ACTIVATION"}
                   {signInStep === "activation_owner" && "OWNER ACTIVATION"}
                 </span>
 
                 <h2>
-                  {signInStep === "email" && "Sign in with your email"}
-                  {signInStep === "otp" && "Enter verification code"}
-                  {signInStep === "chooser" && "Select your active workspace"}
+                  {signInStep === "email" && "Sign in"}
+                  {signInStep === "otp" && "Enter your code"}
+                  {signInStep === "chooser" && "Choose a workspace"}
                   {signInStep === "unknown" && "No account found"}
                   {signInStep === "activation_invite" && "Accept invitation"}
                   {signInStep === "activation_roster" && "Claim student account"}
@@ -516,8 +479,7 @@ export default function AuthScreen({ mode: initialMode }: { mode: Mode }) {
                 {signInStep === "email" && (
                   <>
                     <p className="auth-helper">
-                      Enter your verified personal or work email address. We will automatically find your student
-                      record, assigned supervisor queue, or staff dashboard.
+                      Use the email your school or employer has for you. We&apos;ll send a six-digit code.
                     </p>
 
                     <div className="auth-form">
@@ -537,15 +499,22 @@ export default function AuthScreen({ mode: initialMode }: { mode: Mode }) {
                       {errorMessage && <p className="auth-message" role="alert">{errorMessage}</p>}
 
                       <button type="button" className="auth-submit" onClick={handleRequestSignInOtp}>
-                        Continue with email
+                        Send code
                       </button>
+                    </div>
+
+                    <div className="auth-who">
+                      <strong>Who can sign in</strong>
+                      <p><b>Students:</b> your SIWES office adds you to its roster first.</p>
+                      <p><b>Supervisors and staff:</b> use the email your invitation was sent to.</p>
+                      <p>New university or business? <Link href="/sign-up" onClick={() => setMode("sign-up")}>Register an organisation</Link></p>
                     </div>
 
                     {/* Authority Demo Helpers */}
                     <div className="auth-demo-accounts">
-                      <strong>Authority demo helper accounts:</strong>
+                      <strong>Demo accounts</strong>
                       <p style={{ margin: "2px 0 8px", fontSize: "11px", color: "#525252" }}>
-                        Click any role to test instant sign-in and multi-membership resolution:
+                        Choose an account to explore its workspace. Caritas is a worked example with sample records.
                       </p>
                       <div className="auth-demo-grid">
                         {DEMO_HELPER_USERS.map((user) => (
@@ -626,8 +595,7 @@ export default function AuthScreen({ mode: initialMode }: { mode: Mode }) {
                 {signInStep === "chooser" && (
                   <div>
                     <p className="auth-helper">
-                      You hold distinct roles in multiple verified organizations for <strong>{email}</strong>. Select
-                      which workspace you wish to open. Permissions do not combine across organizations.
+                      Choose the organization you want to open with <strong>{email}</strong>.
                     </p>
 
                     <div className="membership-chooser">
@@ -678,7 +646,7 @@ export default function AuthScreen({ mode: initialMode }: { mode: Mode }) {
                     <div className="auth-info-card">
                       <h3>🎓 Students</h3>
                       <p>
-                        Students do not have a public registration option. Contact your university or polytechnic SIWES
+                        Students do not have a public registration option. Contact your university SIWES
                         coordinator to ensure your email is uploaded to the official student roster.
                       </p>
                     </div>
@@ -686,15 +654,15 @@ export default function AuthScreen({ mode: initialMode }: { mode: Mode }) {
                     <div className="auth-info-card">
                       <h3>👥 Staff & Workplace Supervisors</h3>
                       <p>
-                        Colleagues join via invitations. Ask your institution administrator or business manager to send
+                        Colleagues join via invitations. Ask your university administrator or business manager to send
                         an invitation to your personal or work email.
                       </p>
                     </div>
 
                     <div className="auth-info-card">
-                      <h3>🏢 Institutions & Businesses</h3>
+                      <h3>Universities and training employers</h3>
                       <p>
-                        If you represent a new school or approved training employer, register your organization to
+                        If you represent a university or training employer, register your organization to
                         request verification.
                       </p>
                     </div>
@@ -851,7 +819,7 @@ export default function AuthScreen({ mode: initialMode }: { mode: Mode }) {
                 {signInStep === "activation_owner" && pendingOwnerOrg && (
                   <div>
                     <p className="auth-helper">
-                      You have been designated as the Institution Owner for <strong>{pendingOwnerOrg.name}</strong>. Claim your institution account to begin managing your school.
+                      You have been named as the administrator for <strong>{pendingOwnerOrg.name}</strong>. Claim your account to manage your university workspace.
                     </p>
 
                     <div className="auth-info-card">
@@ -901,8 +869,8 @@ export default function AuthScreen({ mode: initialMode }: { mode: Mode }) {
                 <div className="auth-notice-banner">
                   <strong>Notice for students and supervisors:</strong>
                   <div style={{ marginTop: "2px" }}>
-                    Public sign-up is reserved for institutions and training employers. Students are enrolled through
-                    their school roster. Staff and supervisors join through workplace invitations. A verified director can supervise through the same business account.
+                    Universities and training employers can request verification. Students are enrolled through
+                    their university roster. Staff and supervisors join through invitations to their own sign-in email.
                     {" "}
                     <Link href="/sign-in" style={{ textDecoration: "underline", fontWeight: 700 }}>
                       Go to Sign In
@@ -923,7 +891,7 @@ export default function AuthScreen({ mode: initialMode }: { mode: Mode }) {
                           setErrorMessage("");
                         }}
                       >
-                        🏛️ Institution (School)
+                        University
                       </button>
                       <button
                         type="button"
@@ -934,20 +902,20 @@ export default function AuthScreen({ mode: initialMode }: { mode: Mode }) {
                           setErrorMessage("");
                         }}
                       >
-                        🏢 Business (Employer)
+                        Training employer
                       </button>
                     </div>
 
                     {/* Institution Form */}
                     {signUpEntityType === "institution" && (
                       <div className="auth-form">
-                        <label htmlFor="inst-name">Institution Name</label>
+                        <label htmlFor="inst-name">University name</label>
                         <input
                           id="inst-name"
                           type="text"
                           value={instName}
                           onChange={(e) => setInstName(e.target.value)}
-                          placeholder="e.g. Caritas University"
+                          placeholder="Full university name"
                         />
 
                         <label htmlFor="inst-domain">Official Website / Domain</label>
@@ -956,7 +924,7 @@ export default function AuthScreen({ mode: initialMode }: { mode: Mode }) {
                           type="url"
                           value={instDomain}
                           onChange={(e) => setInstDomain(e.target.value)}
-                          placeholder="https://caritas.edu.ng"
+                          placeholder="https://university.example"
                         />
 
                         <label htmlFor="inst-email">Official Contact Email (Owner Account)</label>
@@ -965,7 +933,7 @@ export default function AuthScreen({ mode: initialMode }: { mode: Mode }) {
                           type="email"
                           value={instContactEmail}
                           onChange={(e) => setInstContactEmail(e.target.value)}
-                          placeholder="siwes-director@caritas.edu.ng"
+                          placeholder="siwes@university.example"
                         />
 
                         <label htmlFor="inst-applicant">Applicant / Representative Name</label>
@@ -980,7 +948,7 @@ export default function AuthScreen({ mode: initialMode }: { mode: Mode }) {
                         {errorMessage && <p className="auth-message" role="alert">{errorMessage}</p>}
 
                         <button type="button" className="auth-submit" onClick={handleStartRegistration}>
-                          Register Institution & Verify Email
+                          Register University & Verify Email
                         </button>
                       </div>
                     )}
@@ -998,12 +966,7 @@ export default function AuthScreen({ mode: initialMode }: { mode: Mode }) {
                           <option value="learning_centre">Skills-training / learning centre</option>
                           <option value="both">Both</option>
                         </select>
-                        <label htmlFor="biz-personal-supervision">Do you personally supervise students?</label>
-                        <select id="biz-personal-supervision" value={bizPersonallySupervises ? "yes" : "no"} onChange={(event) => setBizPersonallySupervises(event.target.value === "yes")}>
-                          <option value="yes">Yes — I supervise through this same account</option>
-                          <option value="no">No — I will invite a named supervisor</option>
-                        </select>
-                        <p className="auth-helper">A single training site is enough. No staff hierarchy or separate director account is required.</p>
+                        <p className="auth-helper">After verification, invite a named supervisor using a separate sign-in email.</p>
                         <label htmlFor="biz-name">Business / Company Name</label>
                         <input
                           id="biz-name"

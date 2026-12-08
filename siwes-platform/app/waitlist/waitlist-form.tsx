@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import {
-  INSTITUTION_TYPES,
   MONTHS,
   NIGERIAN_STATES,
   buildWaitlistEntries,
@@ -18,8 +17,8 @@ import {
 type Done = { saved: number; alreadyListed: number; demo: boolean };
 
 const CHOICES: { id: WaitlistChoice; title: string; body: string }[] = [
-  { id: "school", title: "School", body: "University, polytechnic or college sending students on SIWES." },
-  { id: "business", title: "Business", body: "A company or organisation that can host students for training." },
+  { id: "school", title: "University", body: "A university coordinating SIWES for its students." },
+  { id: "business", title: "Training workplace", body: "An organisation that hosts university students for SIWES." },
   { id: "both", title: "Both", body: "For example a university-owned business or a teaching hospital." },
 ];
 
@@ -167,16 +166,16 @@ export default function WaitlistForm() {
         <div className="waitlist-grid">
           <Field name="contact.name" label="Full name" errors={errors}><input name="contact.name" autoComplete="name" {...err("contact.name")} /></Field>
           <Field name="contact.role" label="Your role" hint={showSchool ? "For example SIWES coordinator or registrar" : "For example owner, HR manager"} errors={errors}><input name="contact.role" autoComplete="organization-title" {...err("contact.role")} /></Field>
-          <Field name="contact.email" label="Email" hint={showSchool ? "Your official school email helps us verify you faster" : undefined} errors={errors}><input name="contact.email" type="email" autoComplete="email" inputMode="email" {...err("contact.email")} /></Field>
+          <Field name="contact.email" label="Email" hint={showSchool ? "Your official university email helps us verify you faster" : undefined} errors={errors}><input name="contact.email" type="email" autoComplete="email" inputMode="email" {...err("contact.email")} /></Field>
           <Field name="contact.phone" label="Phone or WhatsApp" hint="We'll call or WhatsApp this number" errors={errors}><input name="contact.phone" type="tel" autoComplete="tel" inputMode="tel" placeholder="0803 123 4567" {...err("contact.phone")} /></Field>
         </div>
       </fieldset>
 
       {showSchool && <fieldset className="waitlist-section">
-        <legend><span className="waitlist-step">{choice === "both" ? "3a" : "3"}</span>About the school</legend>
+        <legend><span className="waitlist-step">{choice === "both" ? "3a" : "3"}</span>About the university</legend>
         <div className="waitlist-grid">
-          <Field name="school.name" label="Institution name" errors={errors}><input name="school.name" placeholder="Caritas University, Amorji-Nike" {...err("school.name")} /></Field>
-          <Field name="school.institutionType" label="Type" errors={errors}><select name="school.institutionType" defaultValue="" {...err("school.institutionType")}><option value="" disabled>Choose type</option>{Object.entries(INSTITUTION_TYPES).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>
+          <Field name="school.name" label="University name" errors={errors}><input name="school.name" autoComplete="organization" {...err("school.name")} /></Field>
+          <input type="hidden" name="school.institutionType" value="university" />
           <Field name="school.state" label="State" errors={errors}><select name="school.state" defaultValue="" {...err("school.state")}><option value="" disabled>Choose state</option>{NIGERIAN_STATES.map((s) => <option key={s}>{s}</option>)}</select></Field>
           <Field name="school.city" label="City or town" errors={errors}><input name="school.city" autoComplete="address-level2" {...err("school.city")} /></Field>
           <Field name="school.studentsPerCohort" label="Students on SIWES each year" hint="A rough number is fine" errors={errors}><input name="school.studentsPerCohort" inputMode="numeric" placeholder="800" {...err("school.studentsPerCohort")} /></Field>
