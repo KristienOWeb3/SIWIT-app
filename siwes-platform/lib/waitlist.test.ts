@@ -12,7 +12,21 @@ import {
 } from "./waitlist";
 
 vi.mock("./database", () => ({ databaseConfigured: vi.fn(), query: vi.fn(), maybeOne: vi.fn() }));
-import { databaseConfigured, query } from "./database";
+vi.mock("@clerk/nextjs/server", () => ({ auth: vi.fn(), clerkClient: vi.fn() }));
+import { databaseConfigured, maybeOne, query } from "./database";
+import { auth, clerkClient } from "@clerk/nextjs/server";
+
+function signedInAs(email: string | null, verified = true) {
+  vi.mocked(auth).mockResolvedValue({ userId: email ? "user_test" : null } as Awaited<ReturnType<typeof auth>>);
+  vi.mocked(clerkClient).mockResolvedValue({
+    users: {
+      getUser: vi.fn().mockResolvedValue({
+        primaryEmailAddressId: "email-1",
+        emailAddresses: email ? [{ id: "email-1", emailAddress: email, verification: { status: verified ? "verified" : "unverified" } }] : [],
+      }),
+    },
+  } as unknown as Awaited<ReturnType<typeof clerkClient>>);
+}
 import { POST, GET, PATCH } from "../app/api/waitlist/route";
 
 const contact = { name: "Ada Okafor", role: "SIWES coordinator", email: "ada.okafor@caritasuni.edu.ng", phone: "0803 123 4567" };
@@ -208,9 +222,37 @@ describe("/api/waitlist", () => {
   });
 
   it("keeps the list and status updates for platform admins only", async () => {
+    signedInAs(null);
     const get = await GET(new NextRequest("http://localhost/api/waitlist"));
     expect(get.status).toBe(403);
     const patch = await PATCH(new NextRequest("http://localhost/api/waitlist", { method: "PATCH", body: "{}" }));
     expect(patch.status).toBe(403);
+  });
+
+  it("refuses a signed-in non-admin and an unverified admin email", async () => {
+    insert.mockResolvedValue([]);
+    signedInAs("someone@example.com");
+    expect((await GET(new NextRequest("http://localhost/api/waitlist"))).status).toBe(403);
+    signedInAs("admin@siwit.test", false);
+    expect((await GET(new NextRequest("http://localhost/api/waitlist"))).status).toBe(403);
+  });
+
+  it("lists entries and updates status for a verified platform admin", async () => {
+    vi.stubEnv("PLATFORM_ADMIN_EMAILS", "desk@siwit.example");
+    signedInAs("desk@siwit.example");
+    const row = toWaitlistRow(buildWaitlistEntries(validateWaitlist(input()) as never, "sub-1", () => "entry-1")[0]);
+    insert.mockImplementation(async (sql: string) => (sql.includes("select to_jsonb(entry)") ? [{ entry: row }] : []));
+    const get = await GET(new NextRequest("http://localhost/api/waitlist"));
+    expect(get.status).toBe(200);
+    expect((await get.json()).entries).toHaveLength(1);
+
+    vi.mocked(maybeOne).mockResolvedValue({ entry: { ...row, status: "contacted" } });
+    const patch = await PATCH(new NextRequest("http://localhost/api/waitlist", {
+      method: "PATCH",
+      body: JSON.stringify({ id: "3f1c9a52-6d0e-4b8a-9c1d-2e5f7a8b9c0d", status: "contacted" }),
+    }));
+    expect(patch.status).toBe(200);
+    expect((await patch.json()).entry.status).toBe("contacted");
+    vi.unstubAllEnvs();
   });
 });

@@ -1,6 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
-import { adminClient } from "./supabase";
+import { auth, clerkClient } from "@clerk/nextjs/server";
 import { query } from "./database";
+
+/** The signed-in person's primary email, only once Clerk has verified it with a code. */
+async function verifiedEmail(userId: string): Promise<string | null> {
+  const user = await (await clerkClient()).users.getUser(userId);
+  const primary = user.emailAddresses.find((address) => address.id === user.primaryEmailAddressId);
+  return primary?.verification?.status === "verified" ? primary.emailAddress : null;
+}
 
 export type Role = "student" | "institution_admin" | "supervisor" | "reviewer";
 export const MEMBERSHIP_FIELDS = "id,institution_id,role,active,full_name,student_number,department,session,course,claim_status,invitation_status";
@@ -45,11 +52,10 @@ export async function hasOtherMembershipRole(email: string, role: string): Promi
 }
 
 export async function caller(req: NextRequest, targetInstitutionId = req.headers.get("x-institution-id")): Promise<Caller | null> {
-  const token = req.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
-  if (!token) return null;
-  const { data: userResult, error } = await adminClient().auth.getUser(token);
-  const user = userResult?.user;
-  if (error || !user?.email) return null;
+  const { userId } = await auth();
+  if (!userId) return null;
+  const user = { id: userId, email: await verifiedEmail(userId) };
+  if (!user.email) return null;
 
   const email = user.email.trim().toLowerCase();
   const reservedForPlatformAdmin = isPlatformAdmin(email);

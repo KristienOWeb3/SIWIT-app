@@ -36,16 +36,36 @@ function Summary({ entry }: { entry: WaitlistEntry }) {
   return <span>{b.industry} · {b.branchCount} location{b.branchCount === 1 ? "" : "s"} · up to {b.studentCapacity} students{b.headOfficeAddress ? <><br />{b.headOfficeAddress}</> : null}</span>;
 }
 
+type Source = "loading" | "live" | "demo";
+
 /**
- * Placement desk inbox for waitlist entries. In this prototype it reads entries
- * saved in this browser by /waitlist; with Supabase configured the same entries
- * come from GET /api/waitlist.
+ * Placement desk inbox for waitlist entries. A signed-in platform admin sees the
+ * live entries from GET /api/waitlist. Anyone else (the sample admin preview)
+ * sees entries saved in this browser by /waitlist in demo mode.
  */
 export default function AdminWaitlist() {
   const [entries, setEntries] = useState<WaitlistEntry[]>([]);
   const [filter, setFilter] = useState<Filter>("all");
+  const [source, setSource] = useState<Source>("loading");
+  const [saveError, setSaveError] = useState<string | null>(null);
 
-  useEffect(() => { setEntries(loadDemoWaitlist()); }, []);
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch("/api/waitlist", { cache: "no-store" });
+        if (res.ok) {
+          const body = await res.json() as { entries: WaitlistEntry[] };
+          if (!cancelled) { setEntries(body.entries); setSource("live"); }
+          return;
+        }
+      } catch {
+        // Fall through to the browser's demo entries.
+      }
+      if (!cancelled) { setEntries(loadDemoWaitlist()); setSource("demo"); }
+    })();
+    return () => { cancelled = true; };
+  }, []);
 
   const shown = useMemo(
     () => entries.filter((e) => filter === "all" || e.kind === filter),
@@ -54,10 +74,26 @@ export default function AdminWaitlist() {
   const count = (kind: Filter) => entries.filter((e) => kind === "all" || e.kind === kind).length;
   const pending = entries.filter((e) => e.status === "pending").length;
 
-  function setStatus(id: string, status: WaitlistStatus) {
+  async function setStatus(id: string, status: WaitlistStatus) {
+    const previous = entries;
     const next = entries.map((e) => (e.id === id ? { ...e, status } : e));
     setEntries(next);
-    saveDemoWaitlist(next);
+    setSaveError(null);
+    if (source !== "live") {
+      saveDemoWaitlist(next);
+      return;
+    }
+    try {
+      const res = await fetch("/api/waitlist", {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ id, status }),
+      });
+      if (!res.ok) throw new Error(String(res.status));
+    } catch {
+      setEntries(previous);
+      setSaveError("Couldn't save that status. Check your connection and try again.");
+    }
   }
 
   return <div className="admin-panel">
@@ -66,8 +102,13 @@ export default function AdminWaitlist() {
         <span className="eyebrow">Placement desk</span>
         <h2>Waitlist</h2>
         <p style={{ margin: 0, fontSize: 13, color: "var(--muted)" }}>
-          {pending} new · Call or WhatsApp each contact, verify the organisation, then set up their account.
+          {source === "loading" ? "Loading…" : <>{pending} new · Call or WhatsApp each contact, verify the organisation, then set up their account.</>}
         </p>
+        <p style={{ margin: "4px 0 0", fontSize: 12, color: "var(--muted)" }}>
+          {source === "live" && "Live entries from the SIWIT database."}
+          {source === "demo" && <>Sample mode: entries saved in this browser. <a href="/account/sign-in" style={{ color: "var(--ink)", fontWeight: 800 }}>Sign in as an admin</a> to see live entries.</>}
+        </p>
+        {saveError && <p role="alert" style={{ margin: "6px 0 0", fontSize: 13, color: "var(--red-deep)", fontWeight: 700 }}>{saveError}</p>}
       </div>
       <div className="admin-queue-filters">
         {(["all", "school", "business"] as Filter[]).map((f) => (
@@ -80,7 +121,9 @@ export default function AdminWaitlist() {
 
     {shown.length === 0 ? (
       <p style={{ fontSize: 14, color: "var(--muted)" }}>
-        No waitlist entries yet. Entries sent from <a href="/waitlist" style={{ color: "var(--ink)", fontWeight: 800 }}>/waitlist</a> in this browser appear here.
+        {source === "live"
+          ? "No waitlist entries yet. New sign-ups from the website appear here."
+          : <>No waitlist entries yet. Entries sent from <a href="/waitlist" style={{ color: "var(--ink)", fontWeight: 800 }}>/waitlist</a> in this browser appear here.</>}
       </p>
     ) : (
       <div className="admin-table-container">

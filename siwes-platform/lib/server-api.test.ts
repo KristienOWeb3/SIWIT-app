@@ -11,10 +11,10 @@ import {
 import { recordServerTeamPayment } from "./billing";
 import { NextRequest } from "next/server";
 
-vi.mock("./supabase", () => ({ adminClient: vi.fn() }));
+vi.mock("@clerk/nextjs/server", () => ({ auth: vi.fn(), clerkClient: vi.fn() }));
 vi.mock("./database", () => ({ query: vi.fn(), maybeOne: vi.fn() }));
 
-import { adminClient } from "./supabase";
+import { auth, clerkClient } from "@clerk/nextjs/server";
 import { maybeOne, query } from "./database";
 import { POST as institutionsPost } from "../app/api/institutions/route";
 import { POST as dataPost, GET as dataGet } from "../app/api/data/route";
@@ -35,9 +35,15 @@ function mockDatabase(fixtures: {
   unclaimedRoster?: Row;
 }) {
   const user = fixtures.callerUser ?? { id: "test-user-id", email: "user@test.edu.ng" };
-  vi.mocked(adminClient).mockReturnValue({
-    auth: { getUser: vi.fn().mockResolvedValue({ data: { user }, error: null }) },
-  } as unknown as ReturnType<typeof adminClient>);
+  vi.mocked(auth).mockResolvedValue({ userId: user.id } as Awaited<ReturnType<typeof auth>>);
+  vi.mocked(clerkClient).mockResolvedValue({
+    users: {
+      getUser: vi.fn().mockResolvedValue({
+        primaryEmailAddressId: "email-1",
+        emailAddresses: [{ id: "email-1", emailAddress: user.email, verification: { status: "verified" } }],
+      }),
+    },
+  } as unknown as Awaited<ReturnType<typeof clerkClient>>);
 
   const institution = fixtures.institution ?? {
     id: "inst-1",

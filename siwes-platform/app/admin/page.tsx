@@ -75,6 +75,11 @@ export default function AdminConsolePage() {
 function AdminConsole() {
   const [state, setState] = useState<AccountContractState | null>(null);
   const [activeTab, setActiveTab] = useState<TabId>("queue");
+  // Links such as /admin?tab=waitlist open a specific tab.
+  useEffect(() => {
+    const tab = new URLSearchParams(window.location.search).get("tab");
+    if (tab && ADMIN_NAV.some((item) => item.id === tab)) setActiveTab(tab as TabId);
+  }, []);
   const [selectedOrgId, setSelectedOrgId] = useState<string>("sahel-data");
   const [notice, setNotice] = useState<{ type: "success" | "error" | "info"; text: string } | null>(null);
 

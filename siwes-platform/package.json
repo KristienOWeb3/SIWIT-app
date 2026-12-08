@@ -10,9 +10,9 @@
     "test": "vitest run --pool=threads --no-file-parallelism"
   },
   "dependencies": {
+    "@clerk/nextjs": "^7.12.3",
     "@neon/config": "^1.14.17",
     "@neon/env": "^2.1.20",
-    "@supabase/supabase-js": "2.117.2",
     "leaflet": "^1.9.4",
     "next": "16.3.6",
     "pg": "8.23.1",

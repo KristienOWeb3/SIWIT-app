@@ -1,0 +1,73 @@
+.account-main {
+  display: grid;
+  place-items: start center;
+  padding: 48px 20px 80px;
+  min-height: calc(100vh - 180px);
+}
+
+.account-card {
+  width: 100%;
+  max-width: 440px;
+  display: grid;
+  gap: 16px;
+}
+
+.account-card h1 {
+  margin: 0;
+  font-size: clamp(28px, 5vw, 36px);
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+}
+
+.account-card p {
+  margin: 0;
+  color: var(--muted);
+  line-height: 1.55;
+}
+
+.account-panel {
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 24px;
+  background: var(--paper);
+  display: grid;
+  gap: 14px;
+}
+
+.account-panel strong {
+  font-size: 18px;
+}
+
+.account-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.account-button {
+  appearance: none;
+  border: 1px solid var(--ink);
+  background: var(--ink);
+  color: var(--paper);
+  border-radius: 999px;
+  padding: 11px 18px;
+  font: inherit;
+  font-weight: 800;
+  font-size: 14px;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.account-button.secondary {
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.account-note {
+  font-size: 13px;
+}
+
+.account-note a {
+  color: var(--ink);
+  font-weight: 800;
+}

@@ -23,7 +23,7 @@ create table public.institutions (
 create table public.memberships (
   id uuid primary key default gen_random_uuid(),
   institution_id uuid not null references public.institutions(id) on delete cascade,
-  user_id uuid references auth.users(id) on delete set null,
+  user_id text, -- Clerk user ID (user_...)
   email text not null,
   role text not null check (role in ('student','institution_admin','supervisor','reviewer')),
   student_number text,
@@ -51,7 +51,7 @@ create table public.workplaces (
   longitude double precision check (longitude between -180 and 180),
   google_place_id text,
   website text,
-  verified_by uuid references auth.users(id),
+  verified_by text, -- Clerk user ID
   verified_at timestamptz,
   created_at timestamptz not null default now()
 );
@@ -76,7 +76,7 @@ create table public.entries (
   description text not null check (length(trim(description)) between 10 and 5000),
   status text not null default 'submitted' check (status in ('submitted','approved','needs_changes')),
   reviewer_note text,
-  reviewed_by uuid references auth.users(id),
+  reviewed_by text, -- Clerk user ID
   reviewed_at timestamptz,
   created_at timestamptz not null default now(),
   unique (placement_id, entry_date)
@@ -281,7 +281,7 @@ alter table public.student_identity_corrections enable row level security;
 -- Supervisor weekly review by WhatsApp/SMS link (see lib/review-links.ts and lib/whatsapp.ts).
 -- Only the SHA-256 digest of the link token is stored; the raw token lives in the sent message.
 create table public.supervisor_contacts (
-  user_id uuid primary key references auth.users(id) on delete cascade,
+  user_id text primary key, -- Clerk user ID
   phone_e164 text not null check (phone_e164 ~ '^\+234[789][01][0-9]{8}$'),
   channel text not null default 'whatsapp' check (channel in ('whatsapp','sms')),
   phone_verified_at timestamptz,
@@ -293,7 +293,7 @@ create table public.supervisor_contacts (
 
 create table public.review_links (
   id uuid primary key default gen_random_uuid(),
-  supervisor_user_id uuid not null references auth.users(id) on delete cascade,
+  supervisor_user_id text not null, -- Clerk user ID
   token_hash text not null unique check (token_hash ~ '^[a-f0-9]{64}$'),
   issued_at timestamptz not null default now(),
   expires_at timestamptz not null,
