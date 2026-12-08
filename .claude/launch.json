@@ -6,6 +6,12 @@
       "runtimeExecutable": "npm",
       "runtimeArgs": ["--prefix", "siwes-platform", "run", "dev"],
       "port": 3000
+    },
+    {
+      "name": "siwes-prod",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["--prefix", "siwes-platform", "run", "start", "--", "-p", "3100"],
+      "port": 3100
     }
   ]
 }

@@ -3,3 +3,6 @@ node_modules/
 .env.local
 *.tsbuildinfo
 .neon
+.vercel
+
+.env*
