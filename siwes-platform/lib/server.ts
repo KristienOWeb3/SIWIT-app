@@ -97,12 +97,13 @@ export function fail(message: string, status = 400) {
 export function isPlatformAdmin(email?: string | null): boolean {
   if (!email) return false;
   const normalized = email.toLowerCase().trim();
-  const admins = (process.env.PLATFORM_ADMIN_EMAILS ?? "admin@siwit.test")
+  // Only the addresses listed in PLATFORM_ADMIN_EMAILS are platform admins; there is no built-in default.
+  const admins = (process.env.PLATFORM_ADMIN_EMAILS ?? "")
     .toLowerCase()
     .split(",")
     .map((x) => x.trim())
     .filter(Boolean);
-  return admins.includes(normalized) || normalized === "admin@siwit.test";
+  return admins.includes(normalized);
 }
 
 export function paid(institution?: { status?: string; access_expires_at?: string | null } | null): boolean {

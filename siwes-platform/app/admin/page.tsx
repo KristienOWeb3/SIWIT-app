@@ -1091,7 +1091,7 @@ function AdminConsole() {
                 <div className="admin-panel-head">
                   <div>
                     <span className="eyebrow">Registry Management</span>
-                    <h2>Organizations Directory & Status</h2>
+                    <h2>Organisations</h2>
                   </div>
                   <button
                     type="button"
@@ -1297,7 +1297,7 @@ function AdminConsole() {
                 <div className="admin-panel-head">
                   <div>
                     <span className="eyebrow">Target Institution</span>
-                    <h2 style={{ fontSize: "18px" }}>Select University / Institution</h2>
+                    <h2 style={{ fontSize: "18px" }}>Choose a university</h2>
                   </div>
                   <div style={{ display: "flex", gap: "10px", alignItems: "center" }}>
                     <label style={{ fontSize: "13px", fontWeight: 600, color: "#0a0a0a" }}>
@@ -1381,7 +1381,7 @@ function AdminConsole() {
                   <div className="admin-panel-head">
                     <div>
                       <span className="eyebrow">Step 1: Source Ingestion</span>
-                      <h3 style={{ fontSize: "16px", margin: 0 }}>Attach Blank Reference Scan</h3>
+                      <h3 style={{ fontSize: "16px", margin: 0 }}>Upload a blank logbook page</h3>
                     </div>
                   </div>
 
@@ -1439,7 +1439,7 @@ function AdminConsole() {
                   <div className="admin-panel-head">
                     <div>
                       <span className="eyebrow">Step 2: Connect Renderer</span>
-                      <h3 style={{ fontSize: "16px", margin: 0 }}>Register Code Renderer to Draft</h3>
+                      <h3 style={{ fontSize: "16px", margin: 0 }}>Link the logbook layout to this draft</h3>
                     </div>
                   </div>
 
@@ -1509,7 +1509,7 @@ function AdminConsole() {
                 <div className="admin-panel-head">
                   <div>
                     <span className="eyebrow">Institutional Templates</span>
-                    <h3 style={{ fontSize: "16px", margin: 0 }}>Templates Catalog &amp; Publication</h3>
+                    <h3 style={{ fontSize: "16px", margin: 0 }}>Logbook templates</h3>
                   </div>
                 </div>
 
@@ -1668,7 +1668,7 @@ function AdminConsole() {
                 <div className="admin-panel-head">
                   <div>
                     <span className="eyebrow">Version Pinning &amp; Migration</span>
-                    <h3 style={{ fontSize: "16px", margin: 0 }}>In-Progress Student Template Migration</h3>
+                    <h3 style={{ fontSize: "16px", margin: 0 }}>Move students to a new template</h3>
                   </div>
                 </div>
 
@@ -1780,7 +1780,7 @@ function AdminConsole() {
               <div className="admin-panel-head">
                 <div>
                   <span className="eyebrow">Immutable Governance Log</span>
-                  <h2>Verification & Security Audit Trail</h2>
+                  <h2>Verification and security history</h2>
                 </div>
                 <div style={{ fontSize: "12px", color: "#525252", maxWidth: "420px", textAlign: "right" }}>
                   Every verification decision, suspension, restoration, and privileged support action is cryptographically hashed and logged.
@@ -1901,7 +1901,7 @@ function AdminConsole() {
                   <div className="admin-panel-head">
                     <div>
                       <span className="eyebrow">Recovery Tooling</span>
-                      <h2 style={{ fontSize: "18px" }}>Invitation Recovery Support</h2>
+                      <h2 style={{ fontSize: "18px" }}>Resend or fix an invitation</h2>
                     </div>
                   </div>
                   <p style={{ fontSize: "12.5px", color: "#525252", margin: "0 0 16px" }}>
@@ -1978,7 +1978,7 @@ function AdminConsole() {
                   <div className="admin-panel-head">
                     <div>
                       <span className="eyebrow">Controlled Escalation</span>
-                      <h2 style={{ fontSize: "18px" }}>Exceptional Scoped Support Access</h2>
+                      <h2 style={{ fontSize: "18px" }}>Temporary support access</h2>
                     </div>
                   </div>
                   <p style={{ fontSize: "12.5px", color: "#525252", margin: "0 0 16px" }}>
@@ -2059,7 +2059,7 @@ function AdminConsole() {
                   <div className="admin-panel-head">
                     <div>
                       <span className="eyebrow">Runtime Architecture</span>
-                      <h2 style={{ fontSize: "18px" }}>Platform System Status</h2>
+                      <h2 style={{ fontSize: "18px" }}>System status</h2>
                     </div>
                   </div>
 
@@ -2098,7 +2098,7 @@ function AdminConsole() {
                   <div className="admin-panel-head" style={{ borderColor: "#e5e5e5" }}>
                     <div>
                       <span className="eyebrow" style={{ color: "#0a0a0a" }}>Statutory Regulatory Alignment</span>
-                      <h2 style={{ fontSize: "18px", color: "#0a0a0a" }}>ITF Integration Status</h2>
+                      <h2 style={{ fontSize: "18px", color: "#0a0a0a" }}>ITF connection</h2>
                     </div>
                     <span className="admin-badge" style={{ background: "#f5f5f5", border: "1px solid #e5e5e5", color: "#0a0a0a" }}>
                       Future Preview / Demonstration
@@ -2129,7 +2129,7 @@ function AdminConsole() {
       {suspendModal && (
         <div className="admin-modal-backdrop" role="dialog" aria-modal="true">
           <div className="admin-modal">
-            <h3 style={{ color: "#a80320" }}>⚠ Audited Organization Suspension</h3>
+            <h3 style={{ color: "#a80320" }}>Suspend organisation</h3>
             <p>
               You are about to enforce a formal suspension on <strong>{suspendModal.name}</strong>.
             </p>
@@ -2173,7 +2173,7 @@ function AdminConsole() {
       {restoreModal && (
         <div className="admin-modal-backdrop" role="dialog" aria-modal="true">
           <div className="admin-modal">
-            <h3 style={{ color: "#0a0a0a" }}>✓ Audited Organization Restoration</h3>
+            <h3 style={{ color: "#0a0a0a" }}>Restore organisation</h3>
             <p>
               You are about to restore <strong>{restoreModal.name}</strong> back to verified status.
             </p>
@@ -2209,7 +2209,7 @@ function AdminConsole() {
       {addInstOpen && (
         <div className="admin-modal-backdrop" role="dialog" aria-modal="true" onClick={() => setAddInstOpen(false)}>
           <div className="admin-modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: "560px" }}>
-            <h3 style={{ color: "#0a0a0a" }}>🏛️ Add New Institution</h3>
+            <h3 style={{ color: "#0a0a0a" }}>Add a university</h3>
             <p style={{ fontSize: "12px", color: "#525252" }}>
               Provision an accredited university, polytechnic, or college of education. The designated administrator will receive ownership upon signing in.
             </p>
@@ -2314,7 +2314,7 @@ function AdminConsole() {
       {paymentModalOrg && (
         <div className="admin-modal-backdrop" role="dialog" aria-modal="true" onClick={() => setPaymentModalOrg(null)}>
           <div className="admin-modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: "520px" }}>
-            <h3 style={{ color: "#0a0a0a" }}>💳 Record Team Payment</h3>
+            <h3 style={{ color: "#0a0a0a" }}>Record a payment</h3>
             <p style={{ fontSize: "12px", color: "#525252" }}>
               Record official bank transfer or offline team payment for <strong>{paymentModalOrg.name}</strong>.
             </p>
@@ -2508,7 +2508,7 @@ function AdminConsole() {
           onClick={() => setMigrationModalOpen(false)}
         >
           <div className="admin-modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: "540px" }}>
-            <h3 style={{ color: "#0a0a0a" }}>🔄 Migrate Student Template</h3>
+            <h3 style={{ color: "#0a0a0a" }}>Move student to a new template</h3>
             <p style={{ fontSize: "12.5px", color: "#0a0a0a" }}>
               Migrate in-progress student record <strong>{migrationStudentEmail}</strong> to a published template version.
               An immutable audit log entry will be permanently written.
@@ -2591,7 +2591,7 @@ function AdminConsole() {
       {switcherOpen && (
         <div className="admin-modal-backdrop" role="dialog" aria-modal="true" onClick={() => setSwitcherOpen(false)}>
           <div className="admin-modal" onClick={(e) => e.stopPropagation()}>
-            <h3>Explore Other Roles & Dashboards</h3>
+            <h3>Other sample workspaces</h3>
             <p>
               Switch perspective to present the full end-to-end industrial training flow across different stakeholder dashboards.
             </p>
