@@ -774,7 +774,7 @@ export default function BusinessDashboard() {
                   }}
                   title={`Granted capability: ${g.capability} in ${g.scope.unitId || "all"}`}
                 >
-                  cap:{g.capability}
+                  {g.capability.replace(/_/g, " ")}
                 </span>
               ))}
             </div>
@@ -823,7 +823,7 @@ export default function BusinessDashboard() {
               <div className="panel">
                 <div className="panel-top">
                   <div>
-                    <span className="eyebrow">BUSINESS UNIT HIERARCHY</span>
+                    <span className="eyebrow">STRUCTURE</span>
                     <h2>Business locations and teams</h2>
                   </div>
                   <span className="badge neutral">{currentOrg.units.length} business units</span>
@@ -979,7 +979,7 @@ export default function BusinessDashboard() {
             {/* Right summary info */}
             <div className="stack">
               <div className="panel">
-                <span className="eyebrow">SCOPED METRICS</span>
+                <span className="eyebrow">YOUR AREA</span>
                 <h2>Work awaiting attention</h2>
                 <div style={{ marginTop: "18px", display: "grid", gap: "10px" }}>
                   <div
@@ -1035,24 +1035,6 @@ export default function BusinessDashboard() {
                 </div>
               </div>
 
-              <div className="panel" style={{ background: "#f5f5f5", border: "1px dashed #e5e5e5" }}>
-                <span className="eyebrow">SMALL BUSINESS ARCHITECTURE</span>
-                <h3>Direct Branch Path Support</h3>
-                <p style={{ fontSize: "12px", color: "#525252", lineHeight: 1.6 }}>
-                  Notice how <strong>Coal City Digital Studio</strong> uses <code>Business → Enugu Office</code>{" "}
-                  directly, without intermediate District or Location tiers. SIWIT gracefully supports both single-branch
-                  studios and multi-district enterprise hierarchies without schema changes!
-                </p>
-                <button
-                  onClick={() =>
-                    handleSelectPersona(PRESET_PERSONAS.find((p) => p.orgId === "coal-city")!)
-                  }
-                  className="button dark"
-                  style={{ fontSize: "11px", marginTop: "10px" }}
-                >
-                  Switch to Coal City Digital Studio View
-                </button>
-              </div>
             </div>
           </div>
         )}
@@ -1063,47 +1045,18 @@ export default function BusinessDashboard() {
             <div className="panel">
               <div className="panel-top">
                 <div>
-                  <span className="eyebrow">CRITICAL WORKFLOW SCENARIO</span>
-                  <h2>Subordinate Manager Delegation</h2>
+                  <span className="eyebrow">MANAGERS</span>
+                  <h2>Let a manager add other managers</h2>
                 </div>
-                <span className="badge waiting">Guardrail Enforced</span>
-              </div>
+                              </div>
               <p className="lead" style={{ marginTop: "8px" }}>
-                A senior manager (Owner or District Access Manager) can delegate subordinate managers (e.g. Location or
-                Branch Access Managers) <strong>IF</strong> the grantor holds the <code>delegate_managers</code>{" "}
-                capability with allowed subordinate roles.
+                An owner or senior manager can let a manager add managers below them, for example a branch manager for one office. They can never give someone a role equal to or above their own.
               </p>
-
-              <div
-                style={{
-                  background: "#f5f5f5",
-                  border: "1px solid #e5e5e5",
-                  borderRadius: "10px",
-                  padding: "14px 18px",
-                  margin: "18px 0",
-                  fontSize: "13px",
-                  color: "#0a0a0a",
-                  lineHeight: 1.5,
-                }}
-              >
-                <strong>Exact Scenario Demonstration:</strong>
-                <ol style={{ margin: "8px 0 0 18px", padding: 0 }}>
-                  <li>Lagos District Access Manager appoints an Ikeja Branch Access Manager.</li>
-                  <li>
-                    The newly appointed Branch Manager can then locally grant and remove supervisor roles{" "}
-                    <strong>without needing per-action owner approval</strong>!
-                  </li>
-                  <li>
-                    Strict guardrails prevent granting an equal/higher tier, peer/senior role, self-edit, or crossing
-                    outside the grantor's subtree (e.g. into Abuja District).
-                  </li>
-                </ol>
-              </div>
 
               {/* Delegation Form */}
               <form onSubmit={handleDelegateSubordinate} className="form-block">
                 <label>
-                  Target User Email:
+                  Their email
                   <input
                     type="email"
                     value={delegationTargetEmail}
@@ -1170,90 +1123,12 @@ export default function BusinessDashboard() {
                     }}
                     className="button outline"
                   >
-                    Fill Scenario Example (Ikeja Branch Manager)
+                    Fill in an example
                   </button>
                 </div>
               </form>
             </div>
 
-            {/* Guardrail Denials Demonstration Box */}
-            <div className="stack">
-              <div className="panel">
-                <span className="eyebrow">GUARDRAILS IN ACTION</span>
-                <h3>Contract Denial Test Bench</h3>
-                <p style={{ fontSize: "12px", color: "#525252" }}>
-                  Click below to attempt illegal delegation actions and observe automatic contract rejection:
-                </p>
-
-                <div style={{ display: "flex", flexDirection: "column", gap: "8px", marginTop: "14px" }}>
-                  <button
-                    onClick={() => {
-                      // Attempt cross-district delegation
-                      const res = delegateSubordinateManager(
-                        activePersonaEmail,
-                        currentOrg.id,
-                        "intruder@example.test",
-                        "branch_access_manager",
-                        { unitId: "branch-maitama" },
-                        state
-                      );
-                      setNotice({
-                        type: res.ok ? "success" : "error",
-                        text: res.ok ? "Allowed" : `DENIED: ${res.error}`,
-                      });
-                    }}
-                    className="button outline"
-                    style={{ fontSize: "11px", textAlign: "left", justifyContent: "flex-start" }}
-                  >
-                    ❌ Test: Lagos Manager delegating into Abuja District (Cross-District)
-                  </button>
-
-                  <button
-                    onClick={() => {
-                      // Attempt self-delegation or elevation
-                      const res = delegateSubordinateManager(
-                        activePersonaEmail,
-                        currentOrg.id,
-                        activePersonaEmail,
-                        "business_owner",
-                        {},
-                        state
-                      );
-                      setNotice({
-                        type: res.ok ? "success" : "error",
-                        text: res.ok ? "Allowed" : `DENIED: ${res.error}`,
-                      });
-                    }}
-                    className="button outline"
-                    style={{ fontSize: "11px", textAlign: "left", justifyContent: "flex-start" }}
-                  >
-                    ❌ Test: Manager altering themselves or elevating to Owner
-                  </button>
-
-                  <button
-                    onClick={() => {
-                      // Attempt peer/senior delegation
-                      const res = delegateSubordinateManager(
-                        activePersonaEmail,
-                        currentOrg.id,
-                        "district-mgr@example.test",
-                        "district_access_manager",
-                        { unitId: "unit-lagos-dist" },
-                        state
-                      );
-                      setNotice({
-                        type: res.ok ? "success" : "error",
-                        text: res.ok ? "Allowed" : `DENIED: ${res.error}`,
-                      });
-                    }}
-                    className="button outline"
-                    style={{ fontSize: "11px", textAlign: "left", justifyContent: "flex-start" }}
-                  >
-                    ❌ Test: Delegating equal/higher tier or modifying peer manager
-                  </button>
-                </div>
-              </div>
-            </div>
           </div>
         )}
 
@@ -1263,8 +1138,8 @@ export default function BusinessDashboard() {
           <div className="panel">
             <div className="panel-top">
               <div>
-                <span className="eyebrow">UNIT & ROLE MANAGEMENT</span>
-                <h2>Staff & Workplace Supervisors</h2>
+                <span className="eyebrow">PEOPLE AND ROLES</span>
+                <h2>Staff and supervisors</h2>
               </div>
               <span className="badge neutral">Scope: {scopedStaff.length} Members</span>
             </div>
@@ -1337,9 +1212,9 @@ export default function BusinessDashboard() {
                         </td>
                         <td style={{ padding: "14px" }}>
                           {isSupervisor && hasSigningGrant ? (
-                            <span className="badge success">Active Signer ✓</span>
+                            <span className="badge success">Can sign weeks</span>
                           ) : isSupervisor ? (
-                            <span className="badge waiting">Role without Grant</span>
+                            <span className="badge waiting">Not yet allowed to sign</span>
                           ) : (
                             <span style={{ color: "#6b6b6b" }}>Not Supervisor</span>
                           )}
@@ -1457,8 +1332,8 @@ export default function BusinessDashboard() {
           <div className="panel">
             <div className="panel-top">
               <div>
-                <span className="eyebrow">UNREVIEWED WORK & RESOLUTION</span>
-                <h2>Supervisor Handover Queue</h2>
+                <span className="eyebrow">WORK STILL TO REVIEW</span>
+                <h2>Handover when a supervisor leaves</h2>
               </div>
               <span className="badge waiting">{queues.pendingHandovers.length} Pending Tasks</span>
             </div>
@@ -1611,11 +1486,10 @@ export default function BusinessDashboard() {
               <div className="panel">
                 <div className="panel-top">
                   <div>
-                    <span className="eyebrow">TREE MUTATION</span>
-                    <h2>Reparent / Move Business Unit</h2>
+                    <span className="eyebrow">REORGANISE</span>
+                    <h2>Move a location or team</h2>
                   </div>
-                  <span className="badge waiting">Cycle Guarded</span>
-                </div>
+                                  </div>
                 <p className="lead" style={{ marginTop: "6px" }}>
                   Move a branch or location under a new parent unit. Inherited permissions are re-evaluated immediately,
                   while stable IDs and explicit branch grants are preserved. Cycle creation and foreign parent units are
@@ -1666,8 +1540,8 @@ export default function BusinessDashboard() {
             {/* Create new unit */}
             <div className="stack">
               <div className="panel">
-                <span className="eyebrow">ADD UNIT</span>
-                <h2>Add Business Unit</h2>
+                <span className="eyebrow">NEW LOCATION OR TEAM</span>
+                <h2>Add a location or team</h2>
                 <form onSubmit={handleCreateUnit} className="form-block" style={{ marginTop: "14px" }}>
                   <label>
                     Unit Name:
@@ -1737,10 +1611,10 @@ export default function BusinessDashboard() {
               <div className="panel">
                 <div className="panel-top">
                   <div>
-                    <span className="eyebrow">EXECUTIVE SUMMARY</span>
-                    <h2>Aggregate Operations (Owner View)</h2>
+                    <span className="eyebrow">WHOLE BUSINESS</span>
+                    <h2>Across all your locations</h2>
                   </div>
-                  <span className="badge success">CAC Verified RC-192837</span>
+                  <span className="badge success">{currentOrg.verificationStatus === "verified" ? "Verified by SIWIT" : "SIWIT is checking"}</span>
                 </div>
                 <p className="lead" style={{ marginTop: "6px" }}>
                   Company-wide visibility across all districts. Local appointments run without per-action owner
@@ -1774,7 +1648,7 @@ export default function BusinessDashboard() {
 
                 {/* Approved Branch Map Listings */}
                 <div style={{ marginTop: "24px" }}>
-                  <h3>Approved Physical Training Sites</h3>
+                  <h3>Approved training sites</h3>
                   <div style={{ display: "grid", gap: "10px", marginTop: "10px" }}>
                     {currentOrg.units
                       .filter((u) => u.isTrainingSite)
@@ -1795,7 +1669,7 @@ export default function BusinessDashboard() {
                             <strong>{branch.name}</strong>
                             <div style={{ fontSize: "11px", color: "#525252" }}>{branch.address ?? "Physical training location"}</div>
                           </div>
-                          <span className="badge success">Verified Site ✓</span>
+                          <span className="badge success">Verified site</span>
                         </div>
                       ))}
                   </div>
@@ -1880,8 +1754,8 @@ export default function BusinessDashboard() {
           <div className="panel">
             <div className="panel-top">
               <div>
-                <span className="eyebrow">IMMUTABLE OPERATIONS LOG</span>
-                <h2>Organizational Audit History</h2>
+                <span className="eyebrow">RECORD OF CHANGES</span>
+                <h2>Activity history</h2>
               </div>
               <span className="badge neutral">{state.auditLogs.length} Records</span>
             </div>
