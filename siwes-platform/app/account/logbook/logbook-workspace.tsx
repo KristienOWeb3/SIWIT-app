@@ -44,7 +44,7 @@ async function api<T>(path: string, body?: unknown): Promise<T> {
   return json as T;
 }
 
-function formatDate(date: string) {
+export function formatDate(date: string) {
   return new Date(`${date.slice(0, 10)}T12:00:00Z`).toLocaleDateString("en-NG", { day: "numeric", month: "short", year: "numeric" });
 }
 
@@ -219,7 +219,7 @@ function EntryForm({ placement, today, reload }: { placement: Placement; today: 
   </form>;
 }
 
-function WeekList({ weeks, sign }: { weeks: PilotWeek[]; sign?: (week: PilotWeek) => React.ReactNode }) {
+export function WeekList({ weeks, sign }: { weeks: PilotWeek[]; sign?: (week: PilotWeek) => React.ReactNode }) {
   const shown = [...weeks].reverse().filter((week) => week.state !== "not_started" || week.entries.length > 0);
   if (shown.length === 0) return null;
   return <div className="logbook-weeks">

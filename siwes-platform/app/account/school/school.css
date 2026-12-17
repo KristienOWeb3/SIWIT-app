@@ -1,0 +1,99 @@
+.school-card {
+  max-width: 760px;
+}
+
+.school-counts {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+}
+
+.school-counts div {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 14px;
+  display: grid;
+  gap: 2px;
+}
+
+.school-counts b {
+  font-size: 26px;
+  line-height: 1;
+}
+
+.school-counts span {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.account-panel > summary {
+  cursor: pointer;
+}
+
+.school-filter {
+  display: grid;
+  gap: 6px;
+  font-weight: 700;
+  font-size: 14px;
+}
+
+.school-filter input {
+  font: inherit;
+  font-weight: 400;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+
+.school-sub {
+  display: block;
+  font-weight: 400;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.school-placement {
+  display: grid;
+  gap: 10px;
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+
+.school-summary {
+  font-size: 14px;
+}
+
+.school-preview,
+.school-problems {
+  display: grid;
+  gap: 6px;
+}
+
+.school-problems ul {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.logbook-state.school-on_track { background: #e7f6ec; border-color: #9fd8b1; }
+.logbook-state.school-needs_attention { background: #fdecea; border-color: #f2b1a8; }
+.logbook-state.school-no_supervisor,
+.logbook-state.school-not_signed_in { background: #fff6e0; border-color: #f0d38a; }
+.logbook-state.school-inactive { opacity: 0.6; }
+
+.school-table {
+  display: grid;
+  gap: 10px;
+}
+
+@media (max-width: 620px) {
+  .school-counts { grid-template-columns: repeat(2, 1fr); }
+}
+
+.school-row-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-weight: 800;
+}
