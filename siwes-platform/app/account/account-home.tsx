@@ -100,6 +100,7 @@ export default function AccountHome() {
       <p>You&apos;re a SIWIT platform admin. Review waitlist sign-ups and follow up with each organisation.</p>
       <div className="account-actions">
         <Link className="account-button" href="/account/schools">Review schools</Link>
+        <Link className="account-button secondary" href="/account/businesses">Review businesses</Link>
         <Link className="account-button secondary" href="/admin?tab=waitlist">Open the waitlist</Link>
         {signOutButton}
       </div>
@@ -129,6 +130,7 @@ export default function AccountHome() {
       </div>
       <p className="account-note">Supervising a student on SIWIT? <Link href="/account/logbook">Enter their supervision code</Link>.</p>
       <p className="account-note">Running SIWES for a university? <Link href="/account/school">Register your school</Link> with your official school email.</p>
+      <p className="account-note">Taking SIWES students at your business? <Link href="/account/business">Register your business</Link> with its CAC number.</p>
     </div>}
   </div>;
 }

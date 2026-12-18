@@ -8,6 +8,7 @@ import type { PilotWeek } from "../../../lib/pilot";
 import { ROSTER_TEMPLATE_CSV, STUDENT_STATUS_LABEL, type RosterRowError, type WeekSummary } from "../../../lib/roster";
 import { formatDate, WeekList } from "../logbook/logbook-workspace";
 import { SIGN_GRACE_DAYS, atRisk, cohorts } from "../../../lib/reports";
+import { formatCac } from "../../../lib/business";
 
 type Placement = {
   id: string;
@@ -17,6 +18,8 @@ type Placement = {
   supervisor_email: string | null;
   workplace_name: string;
   workplace_address: string;
+  employer_name?: string | null;
+  employer_cac?: string | null;
   weeks: PilotWeek[];
   summary: WeekSummary;
 };
@@ -404,6 +407,11 @@ function StudentRow({ student, reload }: { student: Student; reload: () => Promi
       <p>
         <b>{placement.workplace_name}</b>, {placement.workplace_address}. {formatDate(placement.start_date)} to {formatDate(placement.end_date)}.
         {" "}Supervisor: {placement.supervisor_name ?? placement.supervisor_email}.
+      </p>
+      <p className="school-summary">
+        {placement.employer_name
+          ? <>Employer verified by SIWIT: {placement.employer_name} (CAC {formatCac(placement.employer_cac ?? "")}).</>
+          : <>Employer not verified yet. The supervisor&apos;s business can register on SIWIT and list them.</>}
       </p>
       <p className="school-summary">
         {placement.summary.signed} signed · {placement.summary.waiting} waiting · {placement.summary.returned} returned · {placement.summary.missing} missing, of {placement.summary.total} weeks

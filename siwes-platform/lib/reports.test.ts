@@ -104,7 +104,7 @@ describe("CSV", () => {
     expect(csv.startsWith("\uFEFFFull name,Email,")).toBe(true);
     const lines = csv.slice(1).trimEnd().split("\r\n");
     expect(lines).toHaveLength(3);
-    expect(lines[1]).toBe("Chidi Okafor,chidi@caritas.edu.ng,CS/1,Computer Science,2026/2027,On track,Firm Ltd,Ada Eze,3,2,0,0,1,");
-    expect(lines[2]).toBe("'=cmd,bayo@caritas.edu.ng,CS/1,Computer Science,2026/2027,Hasn't signed in,,,,,,,,Hasn't signed in to SIWIT");
+    expect(lines[1]).toBe("Chidi Okafor,chidi@caritas.edu.ng,CS/1,Computer Science,2026/2027,On track,Firm Ltd,Ada Eze,,3,2,0,0,1,");
+    expect(lines[2]).toBe("'=cmd,bayo@caritas.edu.ng,CS/1,Computer Science,2026/2027,Hasn't signed in,,,,,,,,,Hasn't signed in to SIWIT");
   });
 });

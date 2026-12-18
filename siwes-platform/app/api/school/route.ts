@@ -45,6 +45,8 @@ type PlacementRow = {
   supervisor_email: string | null;
   workplace_name: string;
   workplace_address: string;
+  employer_name?: string | null;
+  employer_cac?: string | null;
 };
 
 function errorCode(error: unknown) {
@@ -75,8 +77,19 @@ async function overview(institution: Institution) {
     `, [institution.id]),
     query<PlacementRow>(`
       select p.id, p.student_membership_id, p.start_date::text, p.end_date::text,
-             p.supervisor_name, p.supervisor_email, w.name as workplace_name, w.address as workplace_address
-      from public.placements p join public.workplaces w on w.id = p.workplace_id
+             p.supervisor_name, p.supervisor_email, w.name as workplace_name, w.address as workplace_address,
+             employer.name as employer_name, employer.cac_number as employer_cac
+      from public.placements p
+      join public.workplaces w on w.id = p.workplace_id
+      -- The employer counts as verified when a business SIWIT checked lists this supervisor's email.
+      left join lateral (
+        select b.name, b.cac_number
+        from public.business_supervisors bs
+        join public.businesses b on b.id = bs.business_id and b.status = 'verified'
+        where bs.email = lower(btrim(p.supervisor_email))
+        order by b.reviewed_at desc nulls last
+        limit 1
+      ) employer on true
       where p.institution_id = $1 order by p.start_date desc
     `, [institution.id]),
   ]);

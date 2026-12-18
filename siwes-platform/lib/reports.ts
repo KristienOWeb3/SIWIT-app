@@ -14,6 +14,8 @@ export type ReportPlacement = {
   workplace_name: string;
   supervisor_name: string | null;
   supervisor_email: string | null;
+  /** Name of the business SIWIT verified that lists this supervisor, if any. */
+  employer_name?: string | null;
   weeks: PilotWeek[];
   summary: WeekSummary;
 };
@@ -134,7 +136,7 @@ export function csvCell(value: string | number | null | undefined): string {
 }
 
 const CSV_HEADER = [
-  "Full name", "Email", "Matric number", "Department", "Session", "Status", "Workplace", "Supervisor",
+  "Full name", "Email", "Matric number", "Department", "Session", "Status", "Workplace", "Supervisor", "Verified employer",
   "Weeks due", "Weeks signed", "Weeks with no entries", "Weeks returned", "Weeks waiting", "Concerns",
 ];
 
@@ -153,6 +155,7 @@ export function reportCsv(students: ReportStudent[], today: string): string {
         ...base,
         placement?.workplace_name ?? "",
         placement ? placement.supervisor_name ?? placement.supervisor_email ?? "" : "",
+        placement?.employer_name ?? "",
         placement ? String(weeksDue(placement, today)) : "",
         placement ? String(placement.summary.signed) : "",
         placement ? String(placement.summary.missing) : "",

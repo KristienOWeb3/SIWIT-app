@@ -22,6 +22,8 @@ export const LIMITS = {
   logbookWrite: { name: "logbook_write", max: 200, windowSeconds: 60 * 60, message: TRY_LATER },
   rosterChange: { name: "roster_change", max: 60, windowSeconds: 60 * 60, message: TRY_LATER },
   schoolRegistration: { name: "school_registration", max: 5, windowSeconds: 24 * 60 * 60, message: "Too many school registrations from this account today. Contact SIWIT if you need help." },
+  businessRegistration: { name: "business_registration", max: 5, windowSeconds: 24 * 60 * 60, message: "Too many business registrations from this account today. Contact SIWIT if you need help." },
+  businessChange: { name: "business_change", max: 60, windowSeconds: 60 * 60, message: TRY_LATER },
   waitlist: { name: "waitlist", max: 5, windowSeconds: 60 * 60, message: "Too many sign-ups from this network in the last hour. Please try again later." },
 } satisfies Record<string, RateLimit>;
 
