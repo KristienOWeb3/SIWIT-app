@@ -1113,7 +1113,7 @@ export default function AuthScreen({ mode: initialMode }: { mode: Mode }) {
       </div>
 
       <footer className="auth-footer">
-        Presentation prototype · Fictional records · On-screen verification codes · OWASP Least Privilege Contract
+        Sample workspaces · Fictional people and records · Codes shown on screen
       </footer>
     </main>
   );
