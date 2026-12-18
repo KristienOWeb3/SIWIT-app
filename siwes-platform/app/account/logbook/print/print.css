@@ -1,0 +1,28 @@
+.print-page { max-width: 820px; margin: 0 auto; padding: 32px 24px 48px; color: #0a0a0a; font-size: 14px; line-height: 1.5; background: #fff; }
+.print-tools { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 24px; }
+.print-tools button { min-height: 44px; padding: 0 18px; border: 0; border-radius: 999px; background: #0a0a0a; color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+.print-brand { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: #525252; margin: 0; }
+.print-header h1 { font-size: 28px; margin: 6px 0 12px; }
+.print-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 24px; margin: 0; }
+.print-facts div { display: flex; gap: 8px; }
+.print-facts dt { color: #525252; min-width: 130px; }
+.print-facts dd { margin: 0; font-weight: 500; }
+.print-summary { margin: 16px 0 0; padding: 10px 12px; background: #f5f5f5; border-radius: 8px; }
+.print-week { margin-top: 24px; break-inside: avoid-page; }
+.print-week h2 { font-size: 17px; margin: 0 0 8px; }
+.print-week h2 span { font-weight: 400; color: #525252; font-size: 14px; }
+.print-week table { width: 100%; border-collapse: collapse; }
+.print-week th, .print-week td { text-align: left; vertical-align: top; padding: 6px 8px; border: 1px solid #d4d4d4; }
+.print-week th:first-child, .print-week td:first-child { width: 120px; white-space: nowrap; }
+.print-signoff { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 8px; border: 1px solid #d4d4d4; border-top: 0; }
+.print-signoff p { margin: 0; }
+.print-signoff img { height: 60px; max-width: 220px; object-fit: contain; }
+.print-nosig { font-size: 12px; color: #737373; }
+.print-footer { margin-top: 32px; font-size: 12px; color: #525252; }
+
+@media (max-width: 600px) { .print-facts { grid-template-columns: 1fr; } }
+@media print {
+  .print-tools { display: none; }
+  .print-page { padding: 0; max-width: none; }
+  .print-week tr { break-inside: avoid; }
+}

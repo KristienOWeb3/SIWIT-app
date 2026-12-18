@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { useUser } from "@clerk/nextjs";
 import { WEEK_STATE_LABEL, type PilotWeek } from "../../../lib/pilot";
+import SignaturePad from "../../signature-pad";
 
 type Placement = {
   id: string;
@@ -27,7 +28,7 @@ type StudentData = {
   placements: Placement[];
 };
 
-type SupervisorData = { today: string; placements: Placement[] };
+type SupervisorData = { today: string; placements: Placement[]; savedSignature?: boolean };
 
 type Mode =
   | { kind: "loading" }
@@ -124,6 +125,7 @@ function PlacementSummary({ placement }: { placement: Placement }) {
         ? ` Student: ${placement.student_name}${placement.department ? `, ${placement.department}` : ""}.`
         : ` Supervisor: ${placement.supervisor_name ?? placement.supervisor_email}.`}
     </p>
+    <p><Link href={`/account/logbook/print?placement=${placement.id}`}>Print or save this logbook as a PDF</Link></p>
   </div>;
 }
 
@@ -236,6 +238,7 @@ export function WeekList({ weeks, sign }: { weeks: PilotWeek[]; sign?: (week: Pi
       {week.signoff && <p className="account-note">
         {week.signoff.decision === "approved" ? "Signed" : "Returned"} by {week.signoff.signer_name} on {formatDate(week.signoff.signed_at)}
         {week.signoff.remark ? `: “${week.signoff.remark}”` : "."}
+        {week.signoff.decision === "approved" && week.signoff.signature_id ? " Signature drawn on screen." : ""}
       </p>}
       {sign?.(week)}
     </details>)}
@@ -249,7 +252,7 @@ function SupervisorDesk({ data, reload }: { data: SupervisorData; reload: () => 
     <RedeemCode reload={reload} hasStudents={data.placements.length > 0} />
     {data.placements.map((placement) => <section key={placement.id} className="logbook-supervisee">
       <PlacementSummary placement={placement} />
-      <WeekList weeks={placement.weeks} sign={(week) => <SignWeek placementId={placement.id} week={week} today={data.today} reload={reload} />} />
+      <WeekList weeks={placement.weeks} sign={(week) => <SignWeek placementId={placement.id} week={week} today={data.today} savedSignature={!!data.savedSignature} reload={reload} />} />
     </section>)}
     <p className="account-note"><Link href="/account">Back to your account</Link></p>
   </div>;
@@ -315,17 +318,26 @@ function RedeemCode({ reload, hasStudents }: { reload: () => Promise<void>; hasS
   </form>;
 }
 
-function SignWeek({ placementId, week, today, reload }: { placementId: string; week: PilotWeek; today: string; reload: () => Promise<void> }) {
+function SignWeek({ placementId, week, today, savedSignature, reload }: {
+  placementId: string; week: PilotWeek; today: string; savedSignature: boolean; reload: () => Promise<void>;
+}) {
   const [remark, setRemark] = useState("");
+  const [signature, setSignature] = useState("");
+  const [useSaved, setUseSaved] = useState(savedSignature);
+  const [drawing, setDrawing] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const closePad = useCallback(() => setDrawing(false), []);
   if (week.state === "signed" || week.start > today || week.entries.length === 0) return null;
 
   async function decide(decision: "approved" | "returned") {
     setBusy(true);
     setError("");
     try {
-      await api("/api/pilot", { action: "signWeek", placementId, weekStart: week.start, decision, remark });
+      const signing = decision === "approved"
+        ? (useSaved && !signature ? { useSavedSignature: true } : { signature })
+        : {};
+      await api("/api/pilot", { action: "signWeek", placementId, weekStart: week.start, decision, remark, ...signing });
       await reload();
     } catch (failure) {
       setError((failure as Error).message);
@@ -334,13 +346,24 @@ function SignWeek({ placementId, week, today, reload }: { placementId: string; w
     }
   }
 
+  const ready = !!signature || useSaved;
   return <div className="logbook-form">
     <label>Remark (needed if you return the week)
       <textarea rows={2} maxLength={1000} value={remark} onChange={(e) => setRemark(e.target.value)} />
     </label>
+    <div className="logbook-signature">
+      {signature
+        ? <img src={signature} alt="Your signature" />
+        : <span>{useSaved ? "Your saved signature will be used." : "No signature yet."}</span>}
+      <div className="account-actions">
+        <button className="account-button secondary" type="button" onClick={() => setDrawing(true)}>{signature ? "Sign again" : "Draw signature"}</button>
+        {savedSignature && signature && <button className="account-button secondary" type="button" onClick={() => { setSignature(""); setUseSaved(true); }}>Use saved signature</button>}
+      </div>
+    </div>
+    {drawing && <SignaturePad label={`Sign week ${week.number}`} onClose={closePad} onSave={(image) => { setSignature(image); setUseSaved(false); setDrawing(false); }} />}
     {error && <p role="alert" className="logbook-error">{error}</p>}
     <div className="account-actions">
-      <button className="account-button" type="button" disabled={busy} onClick={() => void decide("approved")}>Sign week {week.number}</button>
+      <button className="account-button" type="button" disabled={busy || !ready} onClick={() => void decide("approved")}>Sign week {week.number}</button>
       <button className="account-button secondary" type="button" disabled={busy} onClick={() => void decide("returned")}>Return for changes</button>
     </div>
   </div>;

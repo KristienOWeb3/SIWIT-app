@@ -105,6 +105,16 @@ create table public.entries (
   unique (placement_id, entry_date)
 );
 
+-- A supervisor's drawn signature (PNG data URL from the signature pad), kept so
+-- signed weeks and the printed logbook never depend on a separate file store.
+create table public.signatures (
+  id uuid primary key default gen_random_uuid(),
+  user_id text not null, -- Clerk user ID of the signer
+  image text not null check (image like 'data:image/png;base64,%' and length(image) <= 200022),
+  created_at timestamptz not null default now()
+);
+create index idx_signatures_user on public.signatures(user_id, created_at desc);
+
 -- A supervisor's decision on one Monday-to-Sunday week of a placement.
 create table public.weekly_signoffs (
   id uuid primary key default gen_random_uuid(),
@@ -115,6 +125,7 @@ create table public.weekly_signoffs (
   signer_user_id text not null, -- Clerk user ID
   signer_name text not null,
   signed_at timestamptz not null default now(),
+  signature_id uuid references public.signatures(id), -- drawn signature; older sign-offs have none
   unique (placement_id, week_start),
   check (decision = 'approved' or length(btrim(remark)) > 0)
 );
@@ -311,6 +322,7 @@ alter table public.memberships enable row level security;
 alter table public.workplaces enable row level security;
 alter table public.placements enable row level security;
 alter table public.supervision_codes enable row level security;
+alter table public.signatures enable row level security;
 alter table public.weekly_signoffs enable row level security;
 alter table public.entries enable row level security;
 alter table public.attachments enable row level security;

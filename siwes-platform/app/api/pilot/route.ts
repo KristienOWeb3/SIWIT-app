@@ -3,6 +3,7 @@ import { maybeOne, query } from "../../../lib/database";
 import { ACCOUNT_ROLE_CONFLICT, caller, fail, type Caller } from "../../../lib/server";
 import { recordAudit } from "../../../lib/audit";
 import { LIMITS, limited } from "../../../lib/rate-limit";
+import { checkSignature } from "../../../lib/signature";
 import {
   buildWeeks,
   canSignWeek,
@@ -63,7 +64,7 @@ async function weeksFor(placement: PlacementRow, today: string) {
       from public.entries where placement_id = $1 order by entry_date
     `, [placement.id]),
     query<PilotSignoff>(`
-      select week_start::text, decision, remark, signer_name, signed_at::text
+      select week_start::text, decision, remark, signer_name, signed_at::text, signature_id
       from public.weekly_signoffs where placement_id = $1 order by week_start
     `, [placement.id]),
   ]);
@@ -114,10 +115,49 @@ export async function GET(req: NextRequest) {
         join public.institutions i on i.id = p.institution_id
         where p.supervisor_user_id = $1 order by p.start_date desc
       `, [user.id]);
-      const withWeeks = await Promise.all(placements.map(async (placement) => ({
-        ...placement, weeks: await weeksFor(placement, today),
-      })));
-      return NextResponse.json({ today, placements: withWeeks });
+      const [withWeeks, saved] = await Promise.all([
+        Promise.all(placements.map(async (placement) => ({ ...placement, weeks: await weeksFor(placement, today) }))),
+        maybeOne<{ id: string }>("select id from public.signatures where user_id = $1 order by created_at desc limit 1", [user.id]),
+      ]);
+      return NextResponse.json({ today, placements: withWeeks, savedSignature: !!saved });
+    }
+
+    if (view === "print") {
+      const placementId = req.nextUrl.searchParams.get("placement");
+      if (!isUuid(placementId)) return fail("Choose a logbook to print.");
+      const placement = await maybeOne<PlacementRow & {
+        student_membership_id: string; supervisor_user_id: string | null;
+        student_name: string | null; department: string | null; student_number: string | null; course: string | null; session: string | null;
+        institution_name: string; institution_status: string;
+      }>(`
+        select ${PLACEMENT_COLUMNS}, p.student_membership_id, p.supervisor_user_id,
+               m.full_name as student_name, m.department, m.student_number, m.course, m.session,
+               i.name as institution_name, i.status as institution_status
+        from public.placements p
+        join public.workplaces w on w.id = p.workplace_id
+        join public.memberships m on m.id = p.student_membership_id
+        join public.institutions i on i.id = p.institution_id
+        where p.id = $1
+      `, [placementId]);
+      const ownStudent = !!placement && user.memberships.some((member) =>
+        member.id === placement.student_membership_id && member.role === "student" && member.active);
+      const supervisor = !!placement && placement.supervisor_user_id === user.id;
+      const schoolStaff = !!placement && placement.institution_status === "approved" && user.memberships.some((member) =>
+        member.institution_id === placement.institution_id && member.active && ["institution_admin", "reviewer"].includes(member.role));
+      if (!placement || !(ownStudent || supervisor || schoolStaff || user.platformAdmin)) {
+        return fail("You can't open this logbook.", 404);
+      }
+      const weeks = await weeksFor(placement, today);
+      const ids = [...new Set(weeks.map((week) => week.signoff?.signature_id).filter((id): id is string => !!id))];
+      const images = ids.length === 0 ? [] : await query<{ id: string; image: string }>(
+        "select id, image from public.signatures where id = any($1::uuid[])", [ids]);
+      const { student_membership_id: _student, supervisor_user_id: _supervisor, institution_status: _status, ...shown } = placement;
+      return NextResponse.json({
+        today,
+        printedAt: new Date().toISOString(),
+        placement: { ...shown, weeks },
+        signatures: Object.fromEntries(images.map(({ id, image }) => [id, image])),
+      });
     }
 
     return fail("Unknown view.");
@@ -300,13 +340,32 @@ export async function POST(req: NextRequest) {
       const problem = canSignWeek(week, today);
       if (problem || !week) return fail(problem ?? "That week is not part of this placement.", 409);
 
+      // Signing needs a drawn signature: a new one, or the last one this supervisor saved.
+      let signatureId: string | null = null;
+      if (decision === "approved") {
+        if (body.useSavedSignature === true) {
+          const saved = await maybeOne<{ id: string }>(
+            "select id from public.signatures where user_id = $1 order by created_at desc limit 1", [user.id]);
+          if (!saved) return fail("You haven't saved a signature yet. Draw your signature to sign the week.");
+          signatureId = saved.id;
+        } else {
+          const signature = checkSignature(body.signature);
+          if (!signature.ok) return fail(signature.message);
+          const stored = await maybeOne<{ id: string }>(
+            "insert into public.signatures (user_id, image) values ($1, $2) returning id", [user.id, signature.image]);
+          if (!stored) return fail("Could not save your signature. Please try again.", 500);
+          signatureId = stored.id;
+        }
+      }
+
       const signed = await maybeOne<{ week_start: string }>(`
         with signoff as (
-          insert into public.weekly_signoffs (placement_id, week_start, decision, remark, signer_user_id, signer_name)
-          values ($1, $2, $3, $4, $5, $6)
+          insert into public.weekly_signoffs (placement_id, week_start, decision, remark, signer_user_id, signer_name, signature_id)
+          values ($1, $2, $3, $4, $5, $6, $7)
           on conflict (placement_id, week_start) do update
             set decision = excluded.decision, remark = excluded.remark,
-                signer_user_id = excluded.signer_user_id, signer_name = excluded.signer_name, signed_at = now()
+                signer_user_id = excluded.signer_user_id, signer_name = excluded.signer_name,
+                signature_id = excluded.signature_id, signed_at = now()
             where public.weekly_signoffs.decision <> 'approved'
           returning week_start
         ), reviewed as (
@@ -318,7 +377,7 @@ export async function POST(req: NextRequest) {
           returning e.id
         )
         select week_start::text from signoff
-      `, [placement.id, week.start, decision, remark, user.id, placement.supervisor_name ?? user.email]);
+      `, [placement.id, week.start, decision, remark, user.id, placement.supervisor_name ?? user.email, signatureId]);
       if (!signed) return fail("This week is already signed.", 409);
       await recordAudit({
         actorUserId: user.id, actorEmail: user.email, institutionId: placement.institution_id,
