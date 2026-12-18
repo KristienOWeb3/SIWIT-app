@@ -46,7 +46,7 @@ function StudentWorkspace() {
         <div className="auth-intro">
           <span className="eyebrow">STUDENT DASHBOARD</span>
           <h1>Your student record is ready.</h1>
-          <p>{school} added your email to this year&apos;s IT list. The interactive training journey in this prototype belongs to the fictional sample student, Amara Okafor.</p>
+          <p>{school} added your email to this year&apos;s IT list. The training journey in these sample workspaces belongs to a fictional student, Amara Okafor.</p>
           <Link className="button dark" href="/sign-in">Open the sample journey</Link>
         </div>
         <section className="auth-card">
@@ -71,7 +71,7 @@ function StudentWorkspace() {
           </div>
         </section>
       </div>
-      <footer className="auth-footer">This account preview uses browser-local demo data.</footer>
+      <footer className="auth-footer">Sample workspaces · Fictional people and records, kept only in this browser</footer>
     </main>
   );
 }

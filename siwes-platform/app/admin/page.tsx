@@ -2113,10 +2113,10 @@ function AdminConsole() {
                       The platform currently coordinates small businesses, enterprise multi-branch employers, and pilot universities under standard SIWES logbook conventions.
                     </p>
                     <p style={{ margin: "0 0 10px" }}>
-                      Official Industrial Training Fund (ITF) Form 8 digital transmission, ITF area office verification, and direct inspectorate access are scheduled for national integration in Phase 3.
+                      Sending ITF Form 8, ITF area office checks and inspectorate access are not connected to SIWIT.
                     </p>
                     <p style={{ margin: 0, fontStyle: "italic", color: "#525252" }}>
-                      Note: This demonstration prototype truthfully models the local university and workplace supervisor signing boundaries without simulating or claiming live government API connections.
+                      This sample shows the university and workplace supervisor signing steps only. It has no connection to any government system.
                     </p>
                   </div>
                 </div>

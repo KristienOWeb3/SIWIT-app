@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import SiteFooter from "@/components/site-footer";
 import "../site.css";
 import "./waitlist.css";
 import WaitlistForm from "./waitlist-form";
@@ -11,7 +12,7 @@ export const metadata: Metadata = {
 
 export default function WaitlistPage() {
   return <div className="site-page">
-    <header className="site-header"><Link className="site-brand" href="/"><span className="site-mark">S</span><span>SIWIT app</span></Link><nav className="site-nav" aria-label="Main navigation"><Link href="/">Home</Link><Link href="/about">About us</Link><Link href="/services">Services</Link><Link href="/products">Products</Link></nav><Link className="site-header-action" href="/sign-in">Sign in</Link></header>
+    <header className="site-header"><Link className="site-brand" href="/"><span className="site-mark">S</span><span>SIWIT app</span></Link><nav className="site-nav" aria-label="Main navigation"><Link href="/">Home</Link><Link href="/about">About us</Link><Link href="/services">Services</Link><Link href="/products">Products</Link></nav><Link className="site-header-action" href="/account/sign-in">Sign in</Link></header>
     <main>
       <section className="site-subhero"><span className="site-overline">Waitlist</span><h1>Join the SIWIT university pilot.</h1><p>Share your university or workplace details. The SIWIT team will contact you about pilot eligibility and onboarding.</p></section>
       <section className="site-content waitlist-layout">
@@ -27,6 +28,6 @@ export default function WaitlistPage() {
         </aside>
       </section>
     </main>
-    <footer className="site-footer"><Link className="site-brand" href="/"><span className="site-mark">S</span><span>SIWIT app</span></Link><span>Industrial training, organised.</span><nav aria-label="Footer navigation"><Link href="/about">About</Link><Link href="/services">Services</Link><Link href="/products">Products</Link></nav></footer>
+    <SiteFooter />
   </div>;
 }

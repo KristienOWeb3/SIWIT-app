@@ -162,7 +162,7 @@ describe("SIWIT Authentication, Membership & Session Contract", () => {
       const studentMems = getUserMemberships("amara@example.test", state);
       expect(studentMems.length).toBe(1);
       expect(studentMems[0].role).toBe("student");
-      expect(studentMems[0].organizationName).toBe("Caritas University");
+      expect(studentMems[0].organizationName).toBe("Palmgrove University");
       expect(studentMems[0].route).toBe("/student");
 
       const ownerMems = getUserMemberships("school@example.test", state);
@@ -173,7 +173,7 @@ describe("SIWIT Authentication, Membership & Session Contract", () => {
     });
 
     it("offers organization choices for the same role and denies unresolved conflicting account data", () => {
-      const reviewer = state.memberships.find((m) => m.userEmail === "kristien@example.test")!;
+      const reviewer = state.memberships.find((m) => m.userEmail === "ifeoma@example.test")!;
       const sameRole = { ...reviewer, id: "reviewer-lasu", organizationId: "lasu-uni" };
       const multiOrg = { ...state, memberships: [...state.memberships, sameRole] };
       expect(getUserMemberships(reviewer.userEmail, multiOrg)).toMatchObject([
@@ -204,11 +204,11 @@ describe("SIWIT Authentication, Membership & Session Contract", () => {
     it("stores and loads active session with all contract fields", () => {
       expect(STORAGE_KEY_SESSION).toBe("siwapp-demo-session-v1");
 
-      const kristienMems = getUserMemberships("kristien-supervisor@example.test", state);
-      const chosenMem = kristienMems.find((m) => m.organizationId === "lagoon-systems")!;
-      const session = createSessionFromMembership(chosenMem, "kristien-supervisor@example.test");
+      const ifeomaMems = getUserMemberships("ifeoma-supervisor@example.test", state);
+      const chosenMem = ifeomaMems.find((m) => m.organizationId === "lagoon-systems")!;
+      const session = createSessionFromMembership(chosenMem, "ifeoma-supervisor@example.test");
 
-      expect(session.email).toBe("kristien-supervisor@example.test");
+      expect(session.email).toBe("ifeoma-supervisor@example.test");
       expect(session.orgId).toBe("lagoon-systems");
       expect(session.role).toBe("workplace_supervisor");
       expect(session.roleLabel).toBe("Workplace Supervisor");
@@ -218,7 +218,7 @@ describe("SIWIT Authentication, Membership & Session Contract", () => {
       saveSession(session);
       const loaded = loadSession();
       expect(loaded).toBeDefined();
-      expect(loaded?.email).toBe("kristien-supervisor@example.test");
+      expect(loaded?.email).toBe("ifeoma-supervisor@example.test");
       expect(loaded?.orgId).toBe("lagoon-systems");
       expect(loaded?.role).toBe("workplace_supervisor");
 
@@ -232,7 +232,7 @@ describe("SIWIT Authentication, Membership & Session Contract", () => {
   // ========================================================================
   describe("Authority Demo Helpers List (DEMO_HELPER_USERS)", () => {
     it("contains the existing authority personas and a named small-business director", () => {
-      expect(DEMO_HELPER_USERS).toHaveLength(11);
+      expect(DEMO_HELPER_USERS).toHaveLength(10);
       expect(DEMO_HELPER_USERS.find((person) => person.email === "coal-owner@example.test")).toMatchObject({ name: "Chidinma Nwosu", role: "business_owner" });
 
       const map = new Map(DEMO_HELPER_USERS.map((u) => [u.email, u]));
@@ -244,8 +244,8 @@ describe("SIWIT Authentication, Membership & Session Contract", () => {
       expect(map.get("business@example.test")?.role).toBe("business_owner");
       expect(map.get("district-mgr@example.test")?.role).toBe("district_access_manager");
       expect(map.get("supervisor@example.test")?.role).toBe("workplace_supervisor");
-      expect(map.get("kristien@example.test")?.email).toBe("kristien@example.test");
-      expect(map.get("admin@siwit.test")?.role).toBe("platform_admin");
+      expect(map.get("ifeoma@example.test")?.email).toBe("ifeoma@example.test");
+      expect(map.has("admin@siwit.test")).toBe(false);
     });
   });
 
@@ -354,7 +354,7 @@ describe("SIWIT Authentication, Membership & Session Contract", () => {
           {
             fullName: "New Student",
             email: "newstudent@caritas.test",
-            matricNumber: "CARITAS/EE/2026/999",
+            matricNumber: "PGU/EE/2026/999",
             department: "Electrical Engineering",
             session: "2025/2026",
             institutionId: "caritas-uni",
@@ -364,7 +364,7 @@ describe("SIWIT Authentication, Membership & Session Contract", () => {
         ],
       };
 
-      const claimRes = claimRosterRecord("newstudent@caritas.test", "CARITAS/EE/2026/999", stateWithEligible);
+      const claimRes = claimRosterRecord("newstudent@caritas.test", "PGU/EE/2026/999", stateWithEligible);
       expect(claimRes.ok).toBe(true);
 
       const updatedRecord = claimRes.state.rosterRecords.find((r) => r.email === "newstudent@caritas.test");

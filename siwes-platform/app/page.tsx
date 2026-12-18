@@ -30,7 +30,7 @@ export default function Home() {
           <Link href="/about">About</Link>
         </nav>
         <div className="landing-header-actions">
-          <Link className="site-header-action" href="/sign-in">Sign in</Link>
+          <Link className="site-header-action" href="/account/sign-in">Sign in</Link>
           <Link className="site-button site-button-dark" href="/waitlist">Join the pilot</Link>
         </div>
       </header>
@@ -106,7 +106,7 @@ export default function Home() {
                 <li>Invite each supervisor to their own account.</li>
                 <li>Review attendance and work, then sign or return the week.</li>
               </ul>
-              <Link className="site-text-link" href="/sign-up">Register a training workplace</Link>
+              <Link className="site-text-link" href="/account/business">Register a training workplace</Link>
             </article>
           </div>
         </section>
@@ -122,7 +122,7 @@ export default function Home() {
               <strong>What happens next</strong>
               <p>Register your interest first. You’ll set up an account separately.</p>
               <Link className="site-button site-button-dark" href="/waitlist">Join the pilot waitlist</Link>
-              <p>Already invited? <Link className="site-text-link" href="/sign-in">Sign in</Link></p>
+              <p>Already invited? <Link className="site-text-link" href="/account/sign-in">Sign in</Link></p>
             </div>
           </section>
         </div>
@@ -169,7 +169,7 @@ export default function Home() {
           <Link href="/services">Services</Link>
           <Link href="/products">Products</Link>
           <Link href="/waitlist">Waitlist</Link>
-          <Link href="/sign-in">Sign in</Link>
+          <Link href="/account/sign-in">Sign in</Link>
         </nav>
       </footer>
     </div>

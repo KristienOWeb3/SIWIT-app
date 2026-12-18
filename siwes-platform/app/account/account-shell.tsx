@@ -1,4 +1,5 @@
 import Link from "next/link";
+import SiteFooter from "@/components/site-footer";
 import "../site.css";
 import "./account.css";
 
@@ -16,9 +17,6 @@ export default function AccountShell({ children }: { children: React.ReactNode }
       <Link className="site-header-action" href="/waitlist">Join the pilot</Link>
     </header>
     <main className="account-main">{children}</main>
-    <footer className="site-footer">
-      <Link className="site-brand" href="/"><span className="site-mark">S</span><span>SIWIT app</span></Link>
-      <span>Industrial training, organised.</span>
-    </footer>
+    <SiteFooter />
   </div>;
 }

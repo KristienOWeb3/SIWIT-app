@@ -86,6 +86,10 @@
 .logbook-error { color: #b42318 !important; }
 .logbook-ok { color: #1a7f37 !important; }
 
+.logbook-signature { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 10px 12px; border: 1px dashed #d4d4d4; border-radius: 12px; }
+.logbook-signature img { height: 56px; max-width: 220px; object-fit: contain; }
+.logbook-signature span { font-size: 13px; color: #525252; }
+
 @media (max-width: 520px) {
   .logbook-row { grid-template-columns: 1fr; }
 }

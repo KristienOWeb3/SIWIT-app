@@ -97,3 +97,9 @@
   gap: 12px;
   font-weight: 800;
 }
+
+.school-report { display: grid; gap: 12px; }
+.school-report-wrap { overflow-x: auto; }
+.school-report-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.school-report-table th, .school-report-table td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line, #e5e5e5); white-space: nowrap; }
+.school-report-table th { font-weight: 700; color: var(--muted); }

@@ -138,7 +138,7 @@ export default function WaitlistForm() {
         ? "This organisation and email are already on the waitlist, so we didn't add them twice. The placement desk will contact you."
         : "The placement desk will call or WhatsApp you to verify your details and set up your account."}</p>
       {done.alreadyListed > 0 && !onlyRepeat && <p>One of your entries was already on the list, so we kept the original.</p>}
-      {done.demo && <p className="site-note">Demo mode: this entry is saved only in this browser. You can see it in the <Link href="/admin">admin preview</Link> under Waitlist.</p>}
+      {done.demo && <p className="site-note">Demo mode: this entry is saved only in this browser and has not reached the SIWIT team.</p>}
       <div className="site-subnav"><Link href="/">Back to home</Link><button type="button" onClick={() => { setDone(null); setChoice(null); }}>Add another organisation</button></div>
     </div>;
   }

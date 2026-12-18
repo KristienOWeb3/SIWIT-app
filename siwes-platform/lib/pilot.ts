@@ -35,6 +35,8 @@ export type PilotSignoff = {
   remark: string;
   signer_name: string;
   signed_at: string;
+  /** Set when the supervisor drew a signature; older sign-offs have none. */
+  signature_id?: string | null;
 }
 
 export type PilotWeek = {

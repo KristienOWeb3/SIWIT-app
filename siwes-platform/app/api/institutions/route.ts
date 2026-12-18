@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { maybeOne, query } from "../../../lib/database";
+import { LIMITS, limited } from "../../../lib/rate-limit";
 import { ACCOUNT_ROLE_CONFLICT, caller, emailDomain, fail, hasOtherMembershipRole, isInstitutionalDomain } from "../../../lib/server";
 
 export async function GET(req: NextRequest) {
@@ -98,6 +99,8 @@ export async function POST(req: NextRequest) {
     // 2. Standard School Registration
     if (user.role && user.role !== "institution_admin") return fail(ACCOUNT_ROLE_CONFLICT, 409);
     if (user.memberships.length) return fail("This account already belongs to an institution.", 409);
+    const tooMany = await limited(LIMITS.schoolRegistration, user.id);
+    if (tooMany) return tooMany;
     const name = String(body.name ?? "").trim();
     if (name.length < 3 || name.length > 160) return fail("Enter the institution's full name.");
     const domain = emailDomain(user.email);
