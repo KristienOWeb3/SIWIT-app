@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useUser } from "@clerk/nextjs";
 import { BUSINESS_STATUS_LABEL, formatCac, type BusinessStatus } from "../../../lib/business";
 import { formatDate } from "../logbook/logbook-workspace";
+import { signInHere } from "../../../lib/sign-in-path";
 
 type Business = {
   id: string; name: string; cac_number: string; address: string; phone: string; owner_email: string;
@@ -39,7 +40,7 @@ export default function BusinessesDesk() {
 
   useEffect(() => {
     if (!isLoaded) return;
-    if (!isSignedIn) { router.replace("/account/sign-in"); return; }
+    if (!isSignedIn) { router.replace(signInHere()); return; }
     void load();
   }, [isLoaded, isSignedIn, router, load]);
 

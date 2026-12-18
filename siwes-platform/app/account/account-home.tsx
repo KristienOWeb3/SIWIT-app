@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useClerk, useUser } from "@clerk/nextjs";
+import { signInHere } from "../../lib/sign-in-path";
 
 type Membership = { role: string; institution_id: string; full_name: string | null };
 type Session = {
@@ -38,7 +39,7 @@ export default function AccountHome() {
   useEffect(() => {
     if (!isLoaded) return;
     if (!isSignedIn) {
-      router.replace("/account/sign-in");
+      router.replace(signInHere());
       return;
     }
     let cancelled = false;

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { WEEK_STATE_LABEL, type PilotWeek } from "../../../../lib/pilot";
 import { formatDate } from "../logbook-workspace";
+import { signInHere } from "../../../../lib/sign-in-path";
 
 type PrintData = {
   today: string;
@@ -39,7 +40,7 @@ export default function PrintLogbook({ placementId }: { placementId: string }) {
       const res = await fetch(`/api/pilot?view=print&placement=${encodeURIComponent(placementId)}`, { cache: "no-store" });
       const json = await res.json().catch(() => ({}));
       if (cancelled) return;
-      if (res.status === 401) { window.location.href = "/account/sign-in"; return; }
+      if (res.status === 401) { window.location.href = signInHere(); return; }
       setState(res.ok ? { kind: "ready", data: json as PrintData } : { kind: "error", message: json.error ?? "Could not load this logbook." });
     })().catch(() => { if (!cancelled) setState({ kind: "error", message: "Could not load this logbook. Please try again." }); });
     return () => { cancelled = true; };

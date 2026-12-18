@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useUser } from "@clerk/nextjs";
 import { WEEK_STATE_LABEL, type PilotWeek } from "../../../lib/pilot";
 import SignaturePad from "../../signature-pad";
+import { signInHere } from "../../../lib/sign-in-path";
 
 type Placement = {
   id: string;
@@ -71,7 +72,7 @@ export default function LogbookWorkspace() {
   useEffect(() => {
     if (!isLoaded) return;
     if (!isSignedIn) {
-      router.replace("/account/sign-in");
+      router.replace(signInHere());
       return;
     }
     // Loading is async, so the state update lands after this effect.

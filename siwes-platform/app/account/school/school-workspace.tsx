@@ -9,6 +9,7 @@ import { ROSTER_TEMPLATE_CSV, STUDENT_STATUS_LABEL, type RosterRowError, type We
 import { formatDate, WeekList } from "../logbook/logbook-workspace";
 import { SIGN_GRACE_DAYS, atRisk, cohorts } from "../../../lib/reports";
 import { formatCac } from "../../../lib/business";
+import { signInHere } from "../../../lib/sign-in-path";
 
 type Placement = {
   id: string;
@@ -88,7 +89,7 @@ export default function SchoolWorkspace() {
   useEffect(() => {
     if (!isLoaded) return;
     if (!isSignedIn) {
-      router.replace("/account/sign-in");
+      router.replace(signInHere());
       return;
     }
     void load();

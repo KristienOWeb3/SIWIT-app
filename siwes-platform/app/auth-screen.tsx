@@ -427,6 +427,11 @@ export default function AuthScreen({ mode: initialMode }: { mode: Mode }) {
         <Link href="/">Back to website</Link>
       </header>
 
+      <p className="auth-sample-notice" role="note">
+        <strong>Sample workspaces.</strong> Everyone here is fictional and codes show on screen.{" "}
+        <Link href="/account/sign-in">Sign in to your real SIWIT account</Link>
+      </p>
+
       <div className="auth-body">
         {/* Right Authentication Card */}
         <section className="auth-card" aria-label="Account access">
@@ -465,21 +470,21 @@ export default function AuthScreen({ mode: initialMode }: { mode: Mode }) {
                   {signInStep === "activation_owner" && "OWNER ACTIVATION"}
                 </span>
 
-                <h2>
-                  {signInStep === "email" && "Sign in"}
+                <h1>
+                  {signInStep === "email" && "Open a sample workspace"}
                   {signInStep === "otp" && "Enter your code"}
                   {signInStep === "chooser" && "Choose a workspace"}
                   {signInStep === "unknown" && "No account found"}
                   {signInStep === "activation_invite" && "Accept invitation"}
                   {signInStep === "activation_roster" && "Claim student account"}
                   {signInStep === "activation_owner" && "Claim institution ownership"}
-                </h2>
+                </h1>
 
                 {/* --- Step 1: Email Input --- */}
                 {signInStep === "email" && (
                   <>
                     <p className="auth-helper">
-                      Use the email your school or employer has for you. We&apos;ll send a six-digit code.
+                      Pick a demo account below, or type its email. Your six-digit code shows on this screen.
                     </p>
 
                     <div className="auth-form">
@@ -539,10 +544,10 @@ export default function AuthScreen({ mode: initialMode }: { mode: Mode }) {
                 {signInStep === "otp" && (
                   <div className="auth-form">
                     <div className="auth-otp-banner">
-                      <span className="auth-otp-badge">🔐 Demo Verification Channel</span>
+                      <span className="auth-otp-badge">Sample code, shown on screen</span>
                       <div className="auth-otp-code">{otpCode}</div>
                       <div className="auth-otp-sub">
-                        In production, this 6-digit one-time code is emailed to <strong>{email}</strong>.
+                        On the real SIWIT sign-in, the code is emailed to the address you type. Nothing is emailed from this sample.
                       </div>
                       <button
                         type="button"
@@ -732,7 +737,7 @@ export default function AuthScreen({ mode: initialMode }: { mode: Mode }) {
                       <div className="auth-form">
                         <div className="auth-info-card">
                           <h3>Invitation Details</h3>
-                          <p><strong>Organization:</strong> {invitationOrg?.name}</p>
+                          <p><strong>Organisation:</strong> {invitationOrg?.name}</p>
                           <p><strong>Proposed Role:</strong> {ROLE_LABELS[pendingInvitation.role] ?? pendingInvitation.role}</p>
                           <p>
                             <strong>Assigned Scope:</strong>{" "}
@@ -740,7 +745,7 @@ export default function AuthScreen({ mode: initialMode }: { mode: Mode }) {
                               ? `Department: ${pendingInvitation.scope.department}`
                               : pendingInvitation.scope.unitId
                               ? `Training site: ${invitationOrg?.units.find((site) => site.id === pendingInvitation.scope.unitId)?.name ?? "Assigned Site"}`
-                              : "Full Organization Scope"}
+                              : "Full organisation scope"}
                           </p>
                           <p>Confirming your email establishes your identity. Access also requires a current workplace invitation and verified training site.</p>
                           <p><strong>Invited By:</strong> {pendingInvitation.inviterEmail}</p>
@@ -863,8 +868,8 @@ export default function AuthScreen({ mode: initialMode }: { mode: Mode }) {
             {/* ========================================================================= */}
             {mode === "sign-up" && (
               <>
-                <span className="eyebrow">PUBLIC REGISTRATION</span>
-                <h2>Register an Organization</h2>
+                <span className="eyebrow">SAMPLE REGISTRATION</span>
+                <h1>Register a sample organisation</h1>
 
                 <div className="auth-notice-banner">
                   <strong>Notice for students and supervisors:</strong>
@@ -1029,7 +1034,7 @@ export default function AuthScreen({ mode: initialMode }: { mode: Mode }) {
                 {signUpStep === "otp" && (
                   <div className="auth-form">
                     <div className="auth-otp-banner">
-                      <span className="auth-otp-badge">🔐 Organization Onboarding Verification</span>
+                      <span className="auth-otp-badge">Sample code, shown on screen</span>
                       <div className="auth-otp-code">{signUpOtp}</div>
                       <div className="auth-otp-sub">
                         On-screen simulation code for{" "}

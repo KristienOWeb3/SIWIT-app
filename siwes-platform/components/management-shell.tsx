@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Fragment, useState, type ReactNode } from "react";
 import "./management-shell.css";
 import "@/app/redesign-layout.css";
+import SampleBar from "./sample-bar";
 
 export type ManagementNavItem = { id: string; label: string; icon: string; shortLabel?: string; group?: string };
 
@@ -64,6 +65,7 @@ export default function ManagementShell({ context, name, role, initials, items, 
       </div>
     </aside>
     <main className="workspace"><div className="workspace-inner">
+      <SampleBar />
       <header className="rd-topbar">
         <button className="mobile-trigger rd-menu-btn" onClick={toggleMenu} aria-label={menuOpen ? "Close menu" : "Open menu"} aria-expanded={menuOpen}>{menuOpen ? <span aria-hidden="true">×</span> : <span className="menu-lines" aria-hidden="true"><span /><span /><span /></span>}</button>
         <div className="rd-topbar-copy"><span className="rd-topbar-context">{context}</span><h1>{menuOpen ? "Menu" : activeItem.label.replace(/ · \d+$/, "")}</h1></div>

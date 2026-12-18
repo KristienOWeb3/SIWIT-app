@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { useUser } from "@clerk/nextjs";
 import { formatDate } from "../logbook/logbook-workspace";
+import { signInHere } from "../../../lib/sign-in-path";
 
 type School = {
   id: string;
@@ -46,7 +47,7 @@ export default function SchoolsDesk() {
   useEffect(() => {
     if (!isLoaded) return;
     if (!isSignedIn) {
-      router.replace("/account/sign-in");
+      router.replace(signInHere());
       return;
     }
     void load();
