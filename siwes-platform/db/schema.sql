@@ -395,6 +395,22 @@ create unique index waitlist_one_per_org_contact
 create index idx_waitlist_status_created on public.waitlist_applications (status, created_at desc);
 alter table public.waitlist_applications enable row level security;
 
+-- Who signed or changed what, and when. Written by the server after each live action
+-- (school approvals, roster changes, supervision codes, weekly sign-offs). Never edited.
+create table public.audit_events (
+  id uuid primary key default gen_random_uuid(),
+  occurred_at timestamptz not null default now(),
+  actor_user_id text, -- Clerk user ID
+  actor_email text not null,
+  institution_id uuid references public.institutions(id) on delete set null,
+  action text not null check (action ~ '^[a-z_]+\.[a-z_]+$'),
+  target_type text,
+  target_id text,
+  details jsonb not null default '{}'::jsonb
+);
+create index idx_audit_events_institution on public.audit_events (institution_id, occurred_at desc);
+alter table public.audit_events enable row level security;
+
 -- No anon/authenticated table grants. Next.js API routes are the sole data gateway.
 revoke all on all tables in schema public from anon, authenticated;
 

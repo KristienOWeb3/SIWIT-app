@@ -99,7 +99,8 @@ export default function AccountHome() {
       <strong>Placement desk</strong>
       <p>You&apos;re a SIWIT platform admin. Review waitlist sign-ups and follow up with each organisation.</p>
       <div className="account-actions">
-        <Link className="account-button" href="/admin?tab=waitlist">Open the waitlist</Link>
+        <Link className="account-button" href="/account/schools">Review schools</Link>
+        <Link className="account-button secondary" href="/admin?tab=waitlist">Open the waitlist</Link>
         {signOutButton}
       </div>
     </div>}
@@ -108,10 +109,13 @@ export default function AccountHome() {
       <strong>{session.institution?.name ?? "Your organisation"}</strong>
       <p>
         {session.memberships.map((m) => ROLE_LABELS[m.role] ?? m.role).join(", ")}.
-        {" "}Your workspace is being connected to SIWIT&apos;s live records. We&apos;ll email you when it&apos;s ready.
+        {session.membership && ["student", "institution_admin", "reviewer"].includes(session.membership.role)
+          ? ""
+          : " Your workspace is being connected to SIWIT's live records. We'll email you when it's ready."}
       </p>
       <div className="account-actions">
         {session.membership?.role === "student" && <Link className="account-button" href="/account/logbook">Open your logbook</Link>}
+        {(session.membership?.role === "institution_admin" || session.membership?.role === "reviewer") && <Link className="account-button" href="/account/school">Open your school</Link>}
         {signOutButton}
       </div>
     </div>}
@@ -124,6 +128,7 @@ export default function AccountHome() {
         {signOutButton}
       </div>
       <p className="account-note">Supervising a student on SIWIT? <Link href="/account/logbook">Enter their supervision code</Link>.</p>
+      <p className="account-note">Running SIWES for a university? <Link href="/account/school">Register your school</Link> with your official school email.</p>
     </div>}
   </div>;
 }

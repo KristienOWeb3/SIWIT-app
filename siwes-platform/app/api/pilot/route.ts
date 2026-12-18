@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { maybeOne, query } from "../../../lib/database";
 import { ACCOUNT_ROLE_CONFLICT, caller, fail, type Caller } from "../../../lib/server";
+import { recordAudit } from "../../../lib/audit";
 import {
   buildWeeks,
   canSignWeek,
@@ -26,6 +27,7 @@ import {
 
 type PlacementRow = {
   id: string;
+  institution_id: string;
   start_date: string;
   end_date: string;
   supervisor_name: string | null;
@@ -35,7 +37,7 @@ type PlacementRow = {
 };
 
 const PLACEMENT_COLUMNS = `
-  p.id, p.start_date::text, p.end_date::text, p.supervisor_name, p.supervisor_email,
+  p.id, p.institution_id, p.start_date::text, p.end_date::text, p.supervisor_name, p.supervisor_email,
   w.name as workplace_name, w.address as workplace_address`;
 
 const CODE_UNAVAILABLE = "That code isn't valid for the email you signed in with, or it has expired. Ask the student for a new code.";
@@ -166,6 +168,11 @@ export async function POST(req: NextRequest) {
         terms.supervisorName, terms.workplaceName, terms.workplaceAddress, terms.periodStart, terms.periodEnd,
         CODE_LIFETIME_HOURS,
       ]);
+      await recordAudit({
+        actorUserId: user.id, actorEmail: user.email, institutionId: membership.institution_id,
+        action: "supervision_code.issued", targetType: "membership", targetId: membership.id,
+        details: { supervisor_email: terms.supervisorEmail },
+      });
       // The plain code is returned once and never stored.
       return NextResponse.json({ code, expires_at: created?.expires_at, supervisor_email: terms.supervisorEmail }, { status: 201 });
     }
@@ -196,7 +203,7 @@ export async function POST(req: NextRequest) {
       if (signerName.length < 2) return fail("Enter your full name as it should appear on sign-offs.");
       if (body.confirm !== true) return fail("Confirm that you supervise this student.");
       try {
-        const accepted = await maybeOne<{ id: string }>(`
+        const accepted = await maybeOne<{ id: string; institution_id: string }>(`
           with code as (
             update public.supervision_codes c
             set status = 'accepted', accepted_by = $2, accepted_at = now()
@@ -218,9 +225,16 @@ export async function POST(req: NextRequest) {
           select code.institution_id, code.student_membership_id, workplace.id, $4, $2,
                  code.supervisor_email, code.id, code.period_start, code.period_end
           from code, workplace
-          returning id
+          returning id, institution_id
         `, [hash, user.id, user.email, signerName]);
-        if (accepted) return NextResponse.json({ placementId: accepted.id }, { status: 201 });
+        if (accepted) {
+          await recordAudit({
+            actorUserId: user.id, actorEmail: user.email, institutionId: accepted.institution_id,
+            action: "supervision_code.accepted", targetType: "placement", targetId: accepted.id,
+            details: { signer_name: signerName },
+          });
+          return NextResponse.json({ placementId: accepted.id }, { status: 201 });
+        }
       } catch (error) {
         console.error("Supervision code accept failed", errorCode(error));
       }
@@ -296,6 +310,12 @@ export async function POST(req: NextRequest) {
         select week_start::text from signoff
       `, [placement.id, week.start, decision, remark, user.id, placement.supervisor_name ?? user.email]);
       if (!signed) return fail("This week is already signed.", 409);
+      await recordAudit({
+        actorUserId: user.id, actorEmail: user.email, institutionId: placement.institution_id,
+        action: decision === "approved" ? "week.signed" : "week.returned",
+        targetType: "placement", targetId: placement.id,
+        details: { week_start: week.start, remark },
+      });
       return NextResponse.json({ ok: true });
     }
 
