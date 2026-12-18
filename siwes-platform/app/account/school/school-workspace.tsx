@@ -7,6 +7,7 @@ import { useUser } from "@clerk/nextjs";
 import type { PilotWeek } from "../../../lib/pilot";
 import { ROSTER_TEMPLATE_CSV, STUDENT_STATUS_LABEL, type RosterRowError, type WeekSummary } from "../../../lib/roster";
 import { formatDate, WeekList } from "../logbook/logbook-workspace";
+import { SIGN_GRACE_DAYS, atRisk, cohorts } from "../../../lib/reports";
 
 type Placement = {
   id: string;
@@ -155,11 +156,42 @@ export default function SchoolWorkspace() {
       <div><b>{data.counts.withSupervisor}</b><span>with a supervisor</span></div>
       <div><b>{data.counts.needsAttention}</b><span>need attention</span></div>
     </div>}
+    <Reports students={data.students} today={data.today} />
     <AddStudent reload={load} />
     <ImportRoster reload={load} />
     <Roster students={data.students} reload={load} />
     {back}
   </div>;
+}
+
+/** Completion by cohort, the students to chase first, and the CSV for the SIWES office's own records. */
+function Reports({ students, today }: { students: Student[]; today: string }) {
+  const rows = cohorts(students, today);
+  const concerns = atRisk(students, today);
+  const [showAll, setShowAll] = useState(false);
+  if (rows.length === 0) return null;
+  const shown = showAll ? concerns : concerns.slice(0, 8);
+  return <section className="account-panel school-report" aria-label="Reports">
+    <div className="school-row-head"><strong>How your students are doing</strong><a href="/api/school?view=report&format=csv" download>Download CSV</a></div>
+    <div className="school-report-wrap">
+      <table className="school-report-table">
+        <thead><tr><th>Session</th><th>Department</th><th>Students</th><th>Signed in</th><th>With supervisor</th><th>Weeks signed</th><th>Need attention</th></tr></thead>
+        <tbody>{rows.map((row) => <tr key={`${row.session}|${row.department}`}>
+          <td>{row.session}</td><td>{row.department}</td><td>{row.students}</td><td>{row.signedIn}</td><td>{row.withSupervisor}</td>
+          <td>{row.completion === null ? "No weeks ended yet" : `${row.weeksSigned} of ${row.weeksDue} (${row.completion}%)`}</td>
+          <td>{row.atRisk}</td>
+        </tr>)}</tbody>
+      </table>
+    </div>
+    <p className="account-note">Weeks signed counts weeks that have ended. A supervisor has {SIGN_GRACE_DAYS} days after a week ends before it shows as late.</p>
+    {concerns.length > 0 && <div className="school-problems">
+      <strong>Chase these students first</strong>
+      <ul>{shown.map(({ student, reasons }) => <li key={student.id}>
+        <b>{student.full_name ?? student.email}</b>{student.department ? ` (${student.department})` : ""}: {reasons.join("; ")}.
+      </li>)}</ul>
+      {concerns.length > shown.length && <button className="account-button secondary" type="button" onClick={() => setShowAll(true)}>Show all {concerns.length}</button>}
+    </div>}
+  </section>;
 }
 
 function RegisterSchool({ email, reload }: { email: string; reload: () => Promise<void> }) {
@@ -376,6 +408,7 @@ function StudentRow({ student, reload }: { student: Student; reload: () => Promi
       <p className="school-summary">
         {placement.summary.signed} signed · {placement.summary.waiting} waiting · {placement.summary.returned} returned · {placement.summary.missing} missing, of {placement.summary.total} weeks
       </p>
+      <p><Link href={`/account/logbook/print?placement=${placement.id}`}>Print or save this logbook as a PDF</Link></p>
       <WeekList weeks={placement.weeks} />
     </div>)}
   </details>;

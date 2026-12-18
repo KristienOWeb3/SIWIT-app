@@ -126,6 +126,39 @@ describe("school API", () => {
     expect(sqlCalls("from public.entries")[0][1]).toEqual([["p1"]]);
   });
 
+  it("gives the coordinator a cohort report and a CSV, and records the download", async () => {
+    signIn("siwes@caritasuni.edu.ng");
+    database([COORDINATOR], (sql) => {
+      if (sql.includes("from public.memberships") && sql.includes("role = 'student'")) {
+        return [{ id: "s2", email: "ben@caritasuni.edu.ng", full_name: "Ben Eze", department: "Law", session: "2026/2027", claim_status: "eligible", active: true }];
+      }
+      return [];
+    }, schoolLookup);
+    const report = await get("report");
+    expect(report.status).toBe(200);
+    const body = await report.json();
+    expect(body.cohorts).toMatchObject([{ session: "2026/2027", department: "Law", students: 1, signedIn: 0, atRisk: 1 }]);
+    expect(body.atRisk).toEqual([{ id: "s2", full_name: "Ben Eze", email: "ben@caritasuni.edu.ng", department: "Law", reasons: ["Hasn't signed in to SIWIT"] }]);
+
+    const csv = await get("report&format=csv");
+    expect(csv.status).toBe(200);
+    expect(csv.headers.get("content-type")).toBe("text/csv; charset=utf-8");
+    expect(csv.headers.get("content-disposition")).toMatch(/^attachment; filename="siwit-caritas-university-report-\d{4}-\d{2}-\d{2}\.csv"$/);
+    expect(await csv.text()).toContain("Ben Eze,ben@caritasuni.edu.ng");
+    const audit = sqlCalls("insert into public.audit_events");
+    expect(audit).toHaveLength(1);
+    expect(audit[0][1]?.[3]).toBe("report.downloaded");
+  });
+
+  it("keeps reports to staff of an approved school", async () => {
+    signIn("chidi@caritasuni.edu.ng");
+    database([{ ...COORDINATOR, role: "student" }], () => [], schoolLookup);
+    expect((await get("report&format=csv")).status).toBe(403);
+    signIn("siwes@caritasuni.edu.ng");
+    database([COORDINATOR], () => [], (sql) => sql.includes("from public.institutions where id = $1") ? { ...APPROVED, status: "pending" } : null);
+    expect((await get("report")).status).toBe(403);
+  });
+
   it("checks a roster file without adding anyone on a dry run", async () => {
     signIn("siwes@caritasuni.edu.ng");
     database([COORDINATOR], (sql) => {

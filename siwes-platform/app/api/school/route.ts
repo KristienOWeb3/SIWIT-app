@@ -12,6 +12,7 @@ import {
   type RosterRowError,
   type RosterStudent,
 } from "../../../lib/roster";
+import { atRisk, cohorts, reportCsv } from "../../../lib/reports";
 
 /**
  * Schools run their own cohort (build order Stage 2).
@@ -199,6 +200,39 @@ export async function GET(req: NextRequest) {
         return NextResponse.json({ institution, today: lagosToday(), counts: null, students: [] });
       }
       return NextResponse.json(await overview(institution));
+    }
+
+    if (view === "report") {
+      const membership = schoolStaff(user, ["institution_admin", "reviewer"]);
+      if (!membership) return fail("School staff access only.", 403);
+      const institution = await schoolOf(membership.institution_id);
+      if (!institution) return fail("School not found.", 404);
+      if (institution.status !== "approved") return fail("Your school isn't approved on SIWIT yet.", 403);
+      const { today, students } = await overview(institution);
+      if (req.nextUrl.searchParams.get("format") === "csv") {
+        await recordAudit({
+          actorUserId: user.id, actorEmail: user.email, institutionId: institution.id,
+          action: "report.downloaded", targetType: "institution", targetId: institution.id,
+          details: { students: students.length },
+        });
+        const slug = institution.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60) || "school";
+        return new NextResponse(reportCsv(students, today), {
+          headers: {
+            "content-type": "text/csv; charset=utf-8",
+            "content-disposition": `attachment; filename="siwit-${slug}-report-${today}.csv"`,
+            "cache-control": "no-store",
+          },
+        });
+      }
+      return NextResponse.json({
+        today,
+        institution: { name: institution.name },
+        cohorts: cohorts(students, today),
+        atRisk: atRisk(students, today).map(({ student, reasons }) => ({
+          id: student.id, full_name: student.full_name, email: student.email,
+          student_number: student.student_number, department: student.department, reasons,
+        })),
+      });
     }
 
     return fail("Unknown view.");
