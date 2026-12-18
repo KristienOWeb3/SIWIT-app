@@ -120,7 +120,14 @@ describe("Server guards and helpers", () => {
   });
 
   describe("isPlatformAdmin()", () => {
-    it("identifies default platform admin email", () => {
+    it("has no built-in admin when PLATFORM_ADMIN_EMAILS is not set", () => {
+      vi.stubEnv("PLATFORM_ADMIN_EMAILS", undefined);
+      expect(isPlatformAdmin("admin@siwit.test")).toBe(false);
+      expect(isPlatformAdmin("anyone@example.com")).toBe(false);
+    });
+
+    it("matches configured admin emails ignoring case and spaces", () => {
+      vi.stubEnv("PLATFORM_ADMIN_EMAILS", "admin@siwit.test");
       expect(isPlatformAdmin("admin@siwit.test")).toBe(true);
       expect(isPlatformAdmin("ADMIN@SIWIT.TEST")).toBe(true);
       expect(isPlatformAdmin("  admin@siwit.test  ")).toBe(true);
@@ -250,8 +257,13 @@ describe("recordServerTeamPayment billing helper", () => {
 });
 
 describe("API Route Integration Handlers", () => {
+  beforeEach(() => {
+    vi.stubEnv("PLATFORM_ADMIN_EMAILS", "admin@siwit.test");
+  });
+
   afterEach(() => {
     vi.clearAllMocks();
+    vi.unstubAllEnvs();
   });
 
   it("app/api/institutions/route.ts: platform admin creates institution with evidence and placeholder owner membership", async () => {

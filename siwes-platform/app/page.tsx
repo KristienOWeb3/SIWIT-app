@@ -169,9 +169,6 @@ export default function Home() {
           <Link href="/services">Services</Link>
           <Link href="/products">Products</Link>
           <Link href="/waitlist">Waitlist</Link>
-          <Link href="/brand">Brand kit</Link>
-          <Link href="/itf">ITF preview</Link>
-          <Link href="/admin">Admin preview</Link>
           <Link href="/sign-in">Sign in</Link>
         </nav>
       </footer>
