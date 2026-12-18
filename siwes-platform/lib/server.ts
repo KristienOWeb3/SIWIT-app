@@ -94,6 +94,17 @@ export function fail(message: string, status = 400) {
   return NextResponse.json({ error: message }, { status });
 }
 
+/** True only when the signed-in person's verified email is on the platform admin list. */
+export async function signedInPlatformAdmin(): Promise<boolean> {
+  try {
+    const { userId } = await auth();
+    if (!userId) return false;
+    return isPlatformAdmin(await verifiedEmail(userId));
+  } catch {
+    return false;
+  }
+}
+
 export function isPlatformAdmin(email?: string | null): boolean {
   if (!email) return false;
   const normalized = email.toLowerCase().trim();

@@ -519,7 +519,7 @@ export default function AuthScreen({ mode: initialMode }: { mode: Mode }) {
                     <div className="auth-demo-accounts">
                       <strong>Demo accounts</strong>
                       <p style={{ margin: "2px 0 8px", fontSize: "11px", color: "#525252" }}>
-                        Choose an account to explore its workspace. Caritas is a worked example with sample records.
+                        Choose an account to explore its workspace. Palmgrove University is a worked example with sample records.
                       </p>
                       <div className="auth-demo-grid">
                         {DEMO_HELPER_USERS.map((user) => (

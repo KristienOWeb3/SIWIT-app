@@ -1,10 +1,16 @@
 import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { signedInPlatformAdmin } from "@/lib/server";
 
 export const metadata: Metadata = {
-  title: "Sample platform admin | SIWIT app",
+  title: "Platform admin | SIWIT app",
   robots: { index: false },
 };
 
-export default function Layout({ children }: { children: React.ReactNode }) {
+// Checked on every request: only signed-in platform admins see this page; everyone else gets "Page not found".
+export const dynamic = "force-dynamic";
+
+export default async function AdminLayout({ children }: { children: React.ReactNode }) {
+  if (!(await signedInPlatformAdmin())) notFound();
   return children;
 }

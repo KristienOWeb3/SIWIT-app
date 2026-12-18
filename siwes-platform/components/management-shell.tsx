@@ -60,7 +60,7 @@ export default function ManagementShell({ context, name, role, initials, items, 
       </nav>
       {sideExtra}
       <div className="rd-side-foot">
-        <details className="rd-demo"><summary>View demo as</summary><div><Link href="/student">Student</Link><Link href="/workplace">Workplace</Link><Link href="/institution">Institution</Link><Link href="/business">Business</Link><Link href="/admin">Admin</Link><Link href="/sign-in">Sign out</Link></div></details>
+        <details className="rd-demo"><summary>View demo as</summary><div><Link href="/student">Student</Link><Link href="/workplace">Workplace</Link><Link href="/institution">Institution</Link><Link href="/business">Business</Link><Link href="/sign-in">Sign out</Link></div></details>
         <div className="rd-account"><span className="avatar">{initials}</span><span><strong>{name}</strong><small>{role}</small></span></div>
       </div>
     </aside>

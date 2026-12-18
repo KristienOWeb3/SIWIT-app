@@ -86,7 +86,7 @@ describe("consented Add supervisee in the fictional browser-local prototype", ()
     const issued = await issue();
     const preview = previewSupervisionCode(issued.state, issued.contract, SUPERVISOR, issued.hash, NOW);
     expect(preview.ok).toBe(true);
-    expect(preview.preview).toMatchObject({ studentName: "Amara Okafor", institutionName: "Caritas University", siteName: "Enugu Office", periodStart: TERMS.periodStart });
+    expect(preview.preview).toMatchObject({ studentName: "Amara Okafor", institutionName: "Palmgrove University", siteName: "Enugu Office", periodStart: TERMS.periodStart });
     expect(preview.preview).not.toHaveProperty("entries");
     expect(preview.preview).not.toHaveProperty("studentEmail");
     expect(preview.preview).not.toHaveProperty("signature");

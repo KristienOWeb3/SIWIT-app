@@ -1585,9 +1585,9 @@ describe("SIWIT Account, Verification and Delegated-Access Contract", () => {
       const dupNameRes = adminAddInstitution(
         "admin@siwit.test",
         {
-          name: "Caritas University",
-          officialContactEmail: "other@caritas.edu.ng",
-          intendedOwnerEmail: "other@caritas.edu.ng",
+          name: "Palmgrove University",
+          officialContactEmail: "other@palmgrove.example",
+          intendedOwnerEmail: "other@palmgrove.example",
           intendedOwnerName: "Other Owner",
         },
         state

@@ -54,6 +54,7 @@ describe("typed logbook weeks", () => {
 describe("printed logbook", () => {
   const document = (options: { readonly?: boolean; role?: "student" | "supervisor" | "institution"; signed?: boolean } = {}) => {
     const state = initialDemoState();
+    state.student = { ...state.student, institution: "Caritas University" }; // prints the Caritas school template
     state.entries = [{ date: "2026-09-29", summary: "Tested network cables", skills: "Diagnostics", status: "approved" }];
     state.weeklyReviews = options.signed ? [{ weekStart: "2026-09-28", status: "approved", feedback: "Good progress", supervisorName: "Reviewing supervisor", signature: "data:image/png;base64,d2Vla2x5", reviewedAt: "2026-10-05T09:30:00.000Z" }] : [];
     return renderToStaticMarkup(createElement(LogbookDocument, { state, workplace: state.workplaces[0], evidence: [], role: options.role ?? "student", readonly: options.readonly }));
@@ -134,6 +135,7 @@ describe("scheduledDayCount", () => {
 describe("logbook prefill from known data", () => {
   const prefilledState = () => {
     const state = initialDemoState();
+    state.student = { ...state.student, institution: "Caritas University" }; // prints the Caritas school template
     state.entries = [{ date: "2026-09-29", summary: "Configured switch ports", skills: "Networking", status: "approved" }];
     state.checkIns = [{ date: "2026-09-29", status: "confirmed" }];
     state.placement = {

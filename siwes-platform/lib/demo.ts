@@ -180,7 +180,7 @@ export function initialDemoState(): DemoState {
     version: 5,
     student: {
       name: "Amara Okafor",
-      institution: "Caritas University",
+      institution: "Palmgrove University",
       course: "Computer Engineering",
       matricNumber: "DEMO/CE/2026/001",
       email: "amara@example.test",
@@ -379,7 +379,7 @@ export function loadDemoState(): DemoState {
       migratedPlacement = { workplaceId: null, status: "none", location: null, declinedWorkplaceIds: migratedPlacement.declinedWorkplaceIds };
     }
     const supervisionInvitations = Array.isArray(state.supervisionInvitations) ? state.supervisionInvitations.filter(isSupervisionInvitation) : [];
-    return refreshSupervisionPlacements({ ...state, version: 5, student: { ...student, email }, studentRoster, workplaces, placement: migratedPlacement, supervisionInvitations, supervisionAttempts: Array.isArray(state.supervisionAttempts) ? state.supervisionAttempts : [], retiredPlacementRequests, announcements, finalApproval: finalApproval?.status === "approved" ? finalApproval : { status: "pending" } } as DemoState);
+    return refreshSupervisionPlacements({ ...state, version: 5, student: { ...student, email, institution: student.institution === "Caritas University" ? "Palmgrove University" : student.institution }, studentRoster, workplaces, placement: migratedPlacement, supervisionInvitations, supervisionAttempts: Array.isArray(state.supervisionAttempts) ? state.supervisionAttempts : [], retiredPlacementRequests, announcements, finalApproval: finalApproval?.status === "approved" ? finalApproval : { status: "pending" } } as DemoState);
   } catch {
     return initialDemoState();
   }
