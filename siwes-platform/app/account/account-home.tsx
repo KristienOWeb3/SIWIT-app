@@ -110,7 +110,10 @@ export default function AccountHome() {
         {session.memberships.map((m) => ROLE_LABELS[m.role] ?? m.role).join(", ")}.
         {" "}Your workspace is being connected to SIWIT&apos;s live records. We&apos;ll email you when it&apos;s ready.
       </p>
-      <div className="account-actions">{signOutButton}</div>
+      <div className="account-actions">
+        {session.membership?.role === "student" && <Link className="account-button" href="/account/logbook">Open your logbook</Link>}
+        {signOutButton}
+      </div>
     </div>}
 
     {!session.platformAdmin && session.memberships.length === 0 && <div className="account-panel">
@@ -120,6 +123,7 @@ export default function AccountHome() {
         <Link className="account-button" href="/waitlist">Join the pilot</Link>
         {signOutButton}
       </div>
+      <p className="account-note">Supervising a student on SIWIT? <Link href="/account/logbook">Enter their supervision code</Link>.</p>
     </div>}
   </div>;
 }

@@ -56,12 +56,35 @@ create table public.workplaces (
   created_at timestamptz not null default now()
 );
 
+-- Live pilot journey: a one-time code a student issues to a named supervisor email.
+create table public.supervision_codes (
+  id uuid primary key default gen_random_uuid(),
+  institution_id uuid not null references public.institutions(id) on delete cascade,
+  student_membership_id uuid not null references public.memberships(id),
+  code_hash text not null unique check (code_hash ~ '^[0-9a-f]{64}$'),
+  supervisor_email text not null check (supervisor_email = lower(btrim(supervisor_email))),
+  supervisor_name text not null,
+  workplace_name text not null,
+  workplace_address text not null,
+  period_start date not null,
+  period_end date not null,
+  status text not null default 'issued' check (status in ('issued','accepted','revoked')),
+  issued_at timestamptz not null default now(),
+  expires_at timestamptz not null,
+  accepted_by text, -- Clerk user ID
+  accepted_at timestamptz,
+  check (period_end >= period_start),
+  check (expires_at > issued_at)
+);
 create table public.placements (
   id uuid primary key default gen_random_uuid(),
   institution_id uuid not null references public.institutions(id) on delete cascade,
   student_membership_id uuid not null references public.memberships(id),
   workplace_id uuid not null references public.workplaces(id),
   supervisor_name text,
+  supervisor_user_id text, -- Clerk user ID of the supervisor who redeemed the code
+  supervisor_email text,
+  supervision_code_id uuid references public.supervision_codes(id),
   start_date date not null,
   end_date date not null,
   created_at timestamptz not null default now(),
@@ -80,6 +103,20 @@ create table public.entries (
   reviewed_at timestamptz,
   created_at timestamptz not null default now(),
   unique (placement_id, entry_date)
+);
+
+-- A supervisor's decision on one Monday-to-Sunday week of a placement.
+create table public.weekly_signoffs (
+  id uuid primary key default gen_random_uuid(),
+  placement_id uuid not null references public.placements(id) on delete cascade,
+  week_start date not null check (extract(isodow from week_start) = 1),
+  decision text not null check (decision in ('approved','returned')),
+  remark text not null default '' check (length(remark) <= 1000),
+  signer_user_id text not null, -- Clerk user ID
+  signer_name text not null,
+  signed_at timestamptz not null default now(),
+  unique (placement_id, week_start),
+  check (decision = 'approved' or length(btrim(remark)) > 0)
 );
 
 create table public.attachments (
@@ -259,6 +296,9 @@ create index idx_memberships_institution_role on public.memberships(institution_
 create index idx_memberships_student_number on public.memberships(institution_id, student_number);
 create index idx_workplaces_institution_verified on public.workplaces(institution_id,verified_at);
 create index idx_placements_student on public.placements(student_membership_id);
+create index idx_supervision_codes_student on public.supervision_codes(student_membership_id, issued_at desc);
+create unique index placements_one_per_code on public.placements(supervision_code_id) where supervision_code_id is not null;
+create index idx_placements_supervisor on public.placements(supervisor_user_id) where supervisor_user_id is not null;
 create index idx_entries_student_date on public.entries(student_membership_id,entry_date desc);
 create index idx_attachments_entry on public.attachments(entry_id);
 create index idx_team_payments_institution on public.team_payments(institution_id);
@@ -270,6 +310,8 @@ alter table public.institutions enable row level security;
 alter table public.memberships enable row level security;
 alter table public.workplaces enable row level security;
 alter table public.placements enable row level security;
+alter table public.supervision_codes enable row level security;
+alter table public.weekly_signoffs enable row level security;
 alter table public.entries enable row level security;
 alter table public.attachments enable row level security;
 alter table public.payment_attempts enable row level security;
