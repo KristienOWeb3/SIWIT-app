@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { databaseConfigured, maybeOne, query } from "../../../lib/database";
 import { caller, fail } from "../../../lib/server";
+import { clientAddress, LIMITS, limited } from "../../../lib/rate-limit";
 import {
   buildWaitlistEntries,
   fromWaitlistRow,
@@ -36,6 +37,9 @@ export async function POST(req: NextRequest) {
       { status: 503 },
     );
   }
+
+  const tooMany = await limited(LIMITS.waitlist, clientAddress(req));
+  if (tooMany) return tooMany;
 
   const entries = buildWaitlistEntries(result, randomUUID(), randomUUID);
   let saved = 0;

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { maybeOne, query } from "../../../lib/database";
 import { recordAudit } from "../../../lib/audit";
+import { LIMITS, limited } from "../../../lib/rate-limit";
 import { ACCOUNT_ROLE_CONFLICT, caller, fail, isPlatformAdmin, type Caller } from "../../../lib/server";
 import { buildWeeks, lagosToday, type PilotEntry, type PilotSignoff } from "../../../lib/pilot";
 import {
@@ -235,6 +236,8 @@ export async function POST(req: NextRequest) {
     if (!membership) return fail("Only your school's SIWES coordinator can change the roster.", 403);
     const institution = await schoolOf(membership.institution_id);
     if (institution?.status !== "approved") return fail("Your school isn't approved on SIWIT yet.", 403);
+    const tooMany = await limited(LIMITS.rosterChange, user.id);
+    if (tooMany) return tooMany;
 
     if (body.action === "addStudent") {
       const checked = validateRosterStudent(body);

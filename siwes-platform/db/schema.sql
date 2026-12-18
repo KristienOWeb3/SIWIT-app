@@ -411,6 +411,18 @@ create table public.audit_events (
 create index idx_audit_events_institution on public.audit_events (institution_id, occurred_at desc);
 alter table public.audit_events enable row level security;
 
+-- How often each person or network address has repeated an action in the current
+-- window (code tries, form submissions). Buckets are hashed: no emails, account IDs
+-- or network addresses are stored. Rows older than two days are deleted by the server.
+create table public.rate_limits (
+  bucket text not null check (bucket ~ '^[a-z_]+:[0-9a-f]{64}$'),
+  window_start timestamptz not null,
+  hits integer not null default 1 check (hits > 0),
+  primary key (bucket, window_start)
+);
+create index idx_rate_limits_window on public.rate_limits (window_start);
+alter table public.rate_limits enable row level security;
+
 -- No anon/authenticated table grants. Next.js API routes are the sole data gateway.
 revoke all on all tables in schema public from anon, authenticated;
 

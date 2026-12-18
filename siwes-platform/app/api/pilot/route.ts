@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { maybeOne, query } from "../../../lib/database";
 import { ACCOUNT_ROLE_CONFLICT, caller, fail, type Caller } from "../../../lib/server";
 import { recordAudit } from "../../../lib/audit";
+import { LIMITS, limited } from "../../../lib/rate-limit";
 import {
   buildWeeks,
   canSignWeek,
@@ -138,6 +139,8 @@ export async function POST(req: NextRequest) {
     if (body.action === "issueCode") {
       const membership = studentMembership(user);
       if (!membership) return fail("Student access required.", 403);
+      const tooMany = await limited(LIMITS.issueCode, user.id);
+      if (tooMany) return tooMany;
       const institution = await maybeOne<{ status: string }>(
         "select status from public.institutions where id = $1", [membership.institution_id],
       );
@@ -181,6 +184,9 @@ export async function POST(req: NextRequest) {
       if (user.role === "student" || user.membership?.role === "student") {
         return fail("Student accounts can't supervise. Sign in with your work email instead.", 403);
       }
+      // Counted before the code is checked, so wrong guesses use up tries too.
+      const tooMany = await limited(LIMITS.supervisionCode, user.id);
+      if (tooMany) return tooMany;
       const code = normalizeSupervisionCode(body.code);
       if (!code) return fail("Enter the 8-character code the student gave you.");
       const hash = await hashSupervisionCode(code);
@@ -244,6 +250,8 @@ export async function POST(req: NextRequest) {
     if (body.action === "addEntry") {
       const membership = studentMembership(user);
       if (!membership) return fail("Student access required.", 403);
+      const tooMany = await limited(LIMITS.logbookWrite, user.id);
+      if (tooMany) return tooMany;
       if (!isUuid(body.placementId)) return fail("Choose your placement.");
       const placement = await maybeOne<{ id: string; start_date: string; end_date: string }>(`
         select id, start_date::text, end_date::text from public.placements
@@ -274,6 +282,8 @@ export async function POST(req: NextRequest) {
     }
 
     if (body.action === "signWeek") {
+      const tooMany = await limited(LIMITS.logbookWrite, user.id);
+      if (tooMany) return tooMany;
       if (!isUuid(body.placementId) || !isDate(body.weekStart)) return fail("Choose a week to sign.");
       const decision = body.decision;
       if (decision !== "approved" && decision !== "returned") return fail("Choose sign or return.");

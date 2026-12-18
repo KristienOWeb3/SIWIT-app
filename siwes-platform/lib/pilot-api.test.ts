@@ -110,6 +110,19 @@ describe("pilot API", () => {
     expect(lookedUpEmail).toBe("someone.else@firm.com");
   });
 
+  it("stops code guessing after 20 tries in 15 minutes, before looking the code up", async () => {
+    signIn("ada.eze@firm.com");
+    let lookedUp = false;
+    database([], (sql) => sql.includes("public.rate_limits") ? [{ hits: 21, retry_after: 540 }] : [], (sql) => {
+      if (sql.includes("from public.supervision_codes")) lookedUp = true;
+      return null;
+    });
+    const response = await post({ action: "previewCode", code: "k7qm 3xrp" });
+    expect(response.status).toBe(429);
+    expect(response.headers.get("Retry-After")).toBe("540");
+    expect(lookedUp).toBe(false);
+  });
+
   it("won't let a student account redeem a supervision code", async () => {
     const memberships = signIn("friend@caritas.edu.ng", [{ ...STUDENT, id: "member-2" }]);
     database(memberships);

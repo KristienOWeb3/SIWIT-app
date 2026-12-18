@@ -160,6 +160,8 @@ function post(body: unknown) {
 
 describe("/api/waitlist", () => {
   const insert = vi.mocked(query);
+  // The limit on sign-ups per network counts first; these tests look at the save itself.
+  const saves = () => insert.mock.calls.filter(([statement]) => statement.includes("public.waitlist_applications"));
 
   beforeEach(() => {
     vi.mocked(databaseConfigured).mockReturnValue(true);
@@ -172,7 +174,7 @@ describe("/api/waitlist", () => {
     const res = await POST(post(input()));
     expect(res.status).toBe(201);
     expect(await res.json()).toMatchObject({ ok: true, entries: 1, alreadyListed: 0 });
-    const [statement, values] = insert.mock.calls[0];
+    const [statement, values] = saves()[0];
     expect(statement).toContain("insert into public.waitlist_applications");
     expect(JSON.parse(String(values?.[0]))).toEqual([
       expect.objectContaining({
@@ -187,8 +189,8 @@ describe("/api/waitlist", () => {
     const res = await POST(post(input({ choice: "both" })));
     expect(res.status).toBe(201);
     expect(await res.json()).toMatchObject({ entries: 1, alreadyListed: 1 });
-    expect(insert).toHaveBeenCalledTimes(1);
-    const [statement, values] = insert.mock.calls[0];
+    expect(saves()).toHaveLength(1);
+    const [statement, values] = saves()[0];
     expect(statement).toContain("on conflict (kind, lower(organisation_name), contact_email) do nothing");
     const [first, second] = JSON.parse(String(values?.[0]));
     expect([first.kind, second.kind]).toEqual(["school", "business"]);
