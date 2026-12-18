@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
 vi.mock("@clerk/nextjs/server", () => ({ auth: vi.fn(), clerkClient: vi.fn() }));
@@ -63,7 +63,12 @@ const CSV = [
 ].join("\n");
 
 describe("school API", () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => {
+    vi.clearAllMocks();
+    // Platform admins come only from PLATFORM_ADMIN_EMAILS; there is no built-in address.
+    vi.stubEnv("PLATFORM_ADMIN_EMAILS", "admin@siwit.test");
+  });
+  afterEach(() => vi.unstubAllEnvs());
 
   it("needs a signed-in person", async () => {
     vi.mocked(auth).mockResolvedValue({ userId: null } as Awaited<ReturnType<typeof auth>>);
